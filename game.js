@@ -160,7 +160,7 @@
  }
 
  const state = {
-  mode: 'title', // title | explore | talk | battle | modal | ending
+  mode: 'title', // title | intro | explore | talk | battle | modal | ending
   time: 0,
   toastUntil: 0,
   receiptUntil: 0,
@@ -169,6 +169,9 @@
   keys: {},
   hoveredId: null,
   near: null,
+  camera: { x: 320, y: 180, z: 1, tx: 320, ty: 180, tz: 1, active: false },
+  introSteps: [],
+  introIdx: 0,
   player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, dir: 'SE', back: false, walk: 0, castT: 0 },
   cat: { x: 102, y: 298, tx: 102, ty: 298, face: 1, dir: 'SE', back: false, walk: 0 },
   sitting: null,   // { x, y } when sitting on a bench
@@ -363,6 +366,8 @@
 
  function standUp() {
   if (state.sitting) {
+   const sc = currentScene();
+   state.player.y = state.player.ty = clamp(state.sitting.y + 12, sc.walkBounds.minY, sc.walkBounds.maxY);
    state.sitting = null;
    if (state.benchVisit && state.benchVisit.state !== 'returning') {
     state.benchVisit.state = 'returning';
@@ -381,11 +386,108 @@
 
  function resumeExplore() {
   closeModal();
+  state.camera.active = false;
+  state.camera.tx = 320; state.camera.ty = 180; state.camera.tz = 1;
   battleHudEl.hidden = true;
   hudEl.hidden = false;
   labelsEl.hidden = false;
   state.mode = 'explore';
   renderHud();
+ }
+
+ // ---- Cinematic Camera Zoom/Pan Opening Story (Newcomer-friendly Santa Origin Intro) ----
+ function startOpeningCutscene() {
+  standUp();
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
+  battleHudEl.hidden = true;
+  state.mode = 'intro';
+  state.camera = { x: 320, y: 180, z: 1.0, tx: 460, ty: 185, tz: 1.48, active: true };
+  state.introSteps = [
+   {
+    tag: '序幕 · 星穹冬夜',
+    tx: 470, ty: 175, tz: 1.52,
+    speaker: '',
+    text: '十二月二十四日傍晚，第一場雪落滿「星穹魔法學院」的石砌中庭。\n這座靠星光、湖水與暖燈度過寒冬的學院，今晚正在準備一場特別的冬夜故事。'
+   },
+   {
+    tag: '序幕 · 你與短腳貓 Bes',
+    tx: 122, ty: 274, tz: 2.15,
+    speaker: '',
+    text: '你是披著紅圍巾的魔法學徒，腳邊這隻怕濕雪、總愛窩在暖石旁的短腳虎斑白貓名叫 Bes。\n就算你從未踏進過這座城堡，只要跟著身旁的牠與夥伴，就能展開這場約十分鐘的冬夜冒險。'
+   },
+   {
+    tag: '序幕 · 紅袍送禮人的秘密',
+    tx: 324, ty: 268, tz: 1.98,
+    speaker: '伊諾',
+    text: '喂——總算等到你了！剛才我在校史館翻到一本舊書，裡面藏著「聖誕老人與聖誕節」最早的起源故事！'
+   },
+   {
+    tag: '序幕 · 跨越千年的傳說',
+    tx: 308, ty: 268, tz: 2.02,
+    speaker: '洛恩',
+    text: '大家都記得穿紅白冬袍、駕著馴鹿雪橇的聖誕老人——但其實早在那之前一千多年，這個節日就從冬至常青枝、星辰曆法，以及一位趁夜把金幣偷偷投進壁爐長襪的主教開始的。'
+   },
+   {
+    tag: '序幕 · 四盞冬夜燈',
+    tx: 486, ty: 214, tz: 2.12,
+    speaker: '洛恩',
+    text: '書頁被寒風吹散成四段回憶，分別藏在學院的四盞冬夜燈裡：雪夜中庭的常青冷杉、星光大廳的十二月廿五星曆、暖爐廚房的毛線襪，以及極光碼頭替晚歸船隻留著的燈。'
+   },
+   {
+    tag: '序幕 · 出發前的約定',
+    tx: 320, ty: 180, tz: 1.0,
+    speaker: '伊諾',
+    text: '只要一路點亮這四盞燈、順手替大家擋住雪夜搗蛋鬼與結霜失控的舊盔甲，我們就能把「聖誕老人與聖誕節的起源」完整拼回來！準備好了嗎？'
+   }
+  ];
+  state.introIdx = 0;
+  renderIntroBeat();
+ }
+
+ function renderIntroBeat() {
+  if (state.introIdx >= state.introSteps.length) {
+   return finishOpeningCutscene();
+  }
+  const beat = state.introSteps[state.introIdx];
+  state.camera.tx = beat.tx;
+  state.camera.ty = beat.ty;
+  state.camera.tz = beat.tz;
+  const portrait = speakerPortrait(beat.speaker);
+  modalEl.className = 'cinema';
+  modalEl.innerHTML = `
+   <div class="cinemaTag">✦ ${escapeHtml(beat.tag)}</div>
+   <button class="cinemaSkip" id="introSkip">略過開場動畫 ›</button>
+   <div class="dialog${portrait ? ' hasPortrait' : ''}" id="introDlg">
+    ${portrait ? `<img class="dlgPortrait" src="${portrait}" alt="${escapeHtml(beat.speaker)}">` : ''}
+    <h3>${beat.speaker ? escapeHtml(beat.speaker) : '✦　冬夜序幕'}</h3>
+    <p>${escapeHtml(beat.text)}</p>
+    <span class="more">${state.introIdx + 1} / ${state.introSteps.length}　點擊繼續或按空白鍵 ▾</span>
+   </div>
+  `;
+  SFX.talk();
+  $('introSkip').onclick = e => { e.stopPropagation(); SFX.click(); finishOpeningCutscene(); };
+  $('introDlg').onclick = () => { SFX.click(); state.introIdx++; renderIntroBeat(); };
+ }
+
+ function finishOpeningCutscene() {
+  state.camera.tx = 320; state.camera.ty = 180; state.camera.tz = 1.0;
+  state.camera.active = false;
+  state.mode = 'modal';
+  modalEl.className = '';
+  modalEl.innerHTML = `
+   <div class="panel" style="max-width:34em">
+    <h2>在中庭走走 · 給第一次來學院的你</h2>
+    <hr class="hr">
+    <p>✦ <strong>探索與互動</strong>：點地面或用 <em>WASD／方向鍵</em>走動，點人物、長椅或物品就能靠近互動（靠近也可按 <em>E</em>）。</p>
+    <p>✦ <strong>星光指引與夥伴</strong>：點右下角羅盤的<em>法杖（M）</em>亮出可互動藍光與目標金光；點<em>背包（J）</em>翻閱聖誕起源手札；點<em>貓咪（B）</em>抱起 Bes 或陪牠席地小憩。</p>
+    <p>✦ <strong>輕鬆小戰鬥</strong>：點敵人施放<em>星葉微擊</em>、<em>雙擊地面</em>施放<em>星步瞬移</em>、按 <em>2／E</em> 施放<em>引光術</em>破盾點燈。隨時可開啟「輕鬆模式」或免費重試！</p>
+    <div class="menuRow" style="justify-content:flex-end;margin-top:.8em">
+     <button class="main" id="startWalkBtn">踏進雪夜中庭 ›</button>
+    </div>
+   </div>
+  `;
+  $('startWalkBtn').onclick = () => { SFX.click(); resumeExplore(); };
  }
 
  function say(lines, onDone = null, choices = null) {
@@ -923,14 +1025,9 @@
 
   if (showOpening && idx === 0 && !save.flags.openedIntro) {
    save.flags.openedIntro = true;
-   addMemory('冬假前夜的第一場雪落下，我和 Bes 走進掛滿冷杉花環的學院中庭。');
+   addMemory('冬假前夜的第一場雪落下，我和 Bes 在中庭聽見「不留名字的紅袍送禮人」與四盞冬夜燈的傳說。');
    persist();
-   say([
-    '冬假前夜的第一場雪，輕輕落滿星穹魔法學院的石砌中庭。',
-    'Bes 把短腿縮進掃乾淨的石階乾處，抖了抖耳朵上的雪粒。點右下角貓咪或按 B 可以抱起牠躲雪喔。',
-    '伊諾｜喂——你總算來了！洛恩正把冷杉枝綁上拱門，但剛才雪堆裡好像有紅帽子在偷看！',
-    '洛恩｜先四處逛逛、按 M 或點右下法杖用星光找找可互動的地方吧。今晚有四盞冬夜燈要點亮。'
-   ]);
+   startOpeningCutscene();
   } else if (idx === 1 && !save.flags.enteredHall) {
    save.flags.enteredHall = true;
    persist();
@@ -977,13 +1074,13 @@
    standUp();
    state.sitting = { x: hs.x, y: hs.y };
    state.player.x = state.player.tx = hs.x - 6;
-   state.player.y = state.player.ty = hs.y - 2;
+   state.player.y = state.player.ty = hs.y - 3;
    state.player.face = -1;
    state.player.dir = 'SW';
    state.player.walk = 0;
    if (!save.hold) {
-    state.cat.x = hs.x + 16;
-    state.cat.y = hs.y - 8;
+    state.cat.x = hs.x + 15;
+    state.cat.y = hs.y - 9;
     state.cat.face = -1;
     state.cat.dir = 'SW';
     state.cat.walk = 0;
@@ -1770,7 +1867,7 @@
     <div class="hr"></div>
     <div class="menuRow" style="justify-content:center">
      <button class="main" id="mnResume">${inBattle ? '繼續戰鬥' : '繼續探索'}</button>
-     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : `<button id="mnBag">打開我的背包 (J)</button>`}
+     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : `<button id="mnBag">打開我的背包 (J)</button><button id="mnReplayIntro">重看開場劇情</button>`}
      <button id="mnEasy">${save.easyMode ? '輕鬆模式：開 ♥×8' : '輕鬆模式：關 ♥×5'}</button>
      <button id="mnTags">${save.tags ? '僅移過顯示名稱' : '顯示所有物件名稱'}</button>
      <button id="mnMute">${muted ? '♫ 音樂關閉' : '♫ 音樂開啟'}</button>
@@ -1804,6 +1901,7 @@
   $('mnResume').onclick = resumeFn;
   if ($('mnRetryBattle')) $('mnRetryBattle').onclick = () => { SFX.click(); startBattle(state.battle.kind); };
   if ($('mnBag')) $('mnBag').onclick = () => { SFX.click(); openJournal('codex'); };
+  if ($('mnReplayIntro')) $('mnReplayIntro').onclick = () => { SFX.click(); enterScene(0, false); startOpeningCutscene(); };
   $('mnEasy').onclick = () => {
    SFX.click(); save.easyMode = !save.easyMode; persist();
    if (state.battle) { state.battle.maxHp = save.easyMode ? 8 : 5; state.battle.hp = Math.min(state.battle.maxHp, state.battle.hp + (save.easyMode ? 3 : 0)); }
@@ -2099,7 +2197,7 @@
    const frames = isStrip ? Math.max(1, Math.round(sheet.naturalWidth / 64)) : 1;
    const fi = (isStrip && walk > 0) ? (Math.floor(walk * 1.45) % frames) : 0;
    const breath = (!walk && !isCast && !isPet && Math.sin(state.time * 2.5) > 0.35) ? -1 : 0;
-   ctx.drawImage(sheet, fi * 64, 0, 64, 64, -32, (isPet ? -57 : -59) + breath, 64, 64);
+   ctx.drawImage(sheet, fi * 64, 0, 64, 64, -32, (isSit ? -55 : isPet ? -57 : -59) + breath, 64, 64);
    if (isCast) {
     softPool(15, -34, 14, 14, '#9beeff', 0.34);
     pixelStar(15, -35, 2, '#fff7c6');
@@ -2289,12 +2387,14 @@
 
   const p = state.player;
   const pPose = state.sitting ? 'sit' : state.floorSit ? 'floor' : (state.castUntil > state.time ? 'cast' : (state.besAct?.type === 'pet' ? 'pet' : null));
-  drawables.push({ y: p.y + (state.sitting ? 1 : 0), fn: () => drawPlayerSprite(p.x, p.y, p.face, p.dir, p.walk, 0, pPose) });
+  const pSortY = state.sitting ? state.sitting.y + 1 : p.y;
+  drawables.push({ y: pSortY, fn: () => drawPlayerSprite(p.x, p.y, p.face, p.dir, p.walk, 0, pPose) });
 
   if (!save.hold) {
    const asleep = !!state.sitting || (state.floorSit && state.floorSit.besState === 'rest');
+   const cSortY = state.sitting ? state.sitting.y + 1.5 : state.cat.y;
    drawables.push({
-    y: state.cat.y + (state.sitting ? 1.5 : 0),
+    y: cSortY,
     fn: () => drawBesSprite(state.cat.x, state.cat.y, state.cat.face, state.cat.dir, state.cat.walk, asleep, state.hoveredId === 'bes')
    });
   }
@@ -2526,11 +2626,11 @@
  }
 
  function hitTestExplore(x, y) {
-  if (!save.hold && dist(x, y + 8, state.cat.x, state.cat.y) < 20) return 'bes';
+  if (!save.hold && !state.sitting && dist(x, y + 8, state.cat.x, state.cat.y) < 20) return 'bes';
   const hits = visibleHotspots().filter(hs => {
-   const rx = hs.kind === 'bench' ? 32 : hs.kind === 'trigger' ? 38 : 28;
-   const h = hs.h || 50;
-   return Math.abs(hs.x - x) <= rx && y <= hs.y + 12 && y >= hs.y - h - 12;
+   const rx = hs.kind === 'bench' ? 38 : hs.kind === 'trigger' ? 38 : 28;
+   const h = hs.kind === 'bench' ? 38 : (hs.h || 50);
+   return Math.abs(hs.x - x) <= rx && y <= hs.y + 14 && y >= hs.y - h - 12;
   }).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
   return hits[0] || null;
  }
@@ -2618,6 +2718,14 @@
   }
   state.keys[e.code] = true;
 
+  if (state.mode === 'intro' && (e.code === 'Space' || e.code === 'Enter')) {
+   e.preventDefault(); SFX.click(); state.introIdx++; renderIntroBeat();
+   return;
+  }
+  if (state.mode === 'intro' && e.code === 'Escape') {
+   e.preventDefault(); SFX.click(); finishOpeningCutscene();
+   return;
+  }
   if (state.mode === 'talk' && (e.code === 'Space' || e.code === 'Enter')) {
    if (!state.talkChoices || state.talkQueue.length > 0) {
     e.preventDefault(); SFX.click(); renderNextLine();
@@ -2660,6 +2768,10 @@
  $('sk_ray').onclick = () => { ensureAudio(); if (state.battle) castRay(); };
 
  // ---- Main Loop ----
+ const camBuf = document.createElement('canvas');
+ camBuf.width = W; camBuf.height = H;
+ const camCtx = camBuf.getContext('2d');
+
  let lastTs = performance.now();
  function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
@@ -2674,6 +2786,13 @@
 
   if (state.mode === 'explore') updateExplore(dt);
   else if (state.mode === 'battle') updateBattle(dt);
+
+  // Smooth camera interpolation for cinematic opening zoom-in/out & pan
+  const cam = state.camera;
+  const lerp = 1 - Math.exp(-dt * 4.4);
+  cam.x += (cam.tx - cam.x) * lerp;
+  cam.y += (cam.ty - cam.y) * lerp;
+  cam.z += (cam.tz - cam.z) * lerp;
 
   ctx.save();
   if (state.screenShake > 0) {
@@ -2694,6 +2813,21 @@
    ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   }
   ctx.restore();
+
+  // Apply crisp HD-2D camera zoom & focus framing during opening cutscene
+  if (cam.z > 1.008) {
+   camCtx.imageSmoothingEnabled = false;
+   camCtx.clearRect(0, 0, W, H);
+   camCtx.drawImage(canvas, 0, 0);
+   const vw = W / cam.z, vh = H / cam.z;
+   const cx = clamp(cam.x, vw / 2, W - vw / 2);
+   const cy = clamp(cam.y, vh / 2, H - vh / 2);
+   ctx.save();
+   ctx.imageSmoothingEnabled = false;
+   ctx.clearRect(0, 0, W, H);
+   ctx.drawImage(camBuf, cx - vw / 2, cy - vh / 2, vw, vh, 0, 0, W, H);
+   ctx.restore();
+  }
 
   requestAnimationFrame(frame);
  }
