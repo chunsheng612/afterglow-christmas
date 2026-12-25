@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>餘光之城｜冬夜的四盞燈（聖誕番外）</title>
+<link rel="icon" href="assets/portrait_bes.png">
+<meta name="description" content="與短腳貓 Bes 和星穹魔法學院的同窗，在約十分鐘的冬夜小冒險與輕戰鬥中，循著光與舊物認識聖誕節的起源故事。">
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{
+ margin:0;display:grid;place-items:center;height:100dvh;overflow:hidden;
+ background:radial-gradient(circle at 50% 38%,#182848,#070c1a 78%);
+ color:#fff3d6;font:16px/1.62 system-ui,"PingFang TC","Noto Sans TC",sans-serif;
+ user-select:none
+}
+#stage{
+ width:min(100vw,177.778dvh);aspect-ratio:16/9;position:relative;overflow:hidden;
+ container-type:inline-size;background:#0e1830;isolation:isolate;
+ box-shadow:0 16px 52px #02050fdd,0 0 0 1px #d6a95e33
+}
+canvas{image-rendering:pixelated}
+#world{width:100%;height:100%;display:block;touch-action:none}
+#hud,#labels,#modal,#battleHud{position:absolute;inset:0;pointer-events:none;font-size:clamp(12px,1.45cqw,24px)}
+
+/* Ornate 9-slice buttons matching Afterglow Academy */
+button{
+ font:inherit;color:#fff4d8;font-weight:600;letter-spacing:.04em;
+ background:transparent;border:0 solid transparent;
+ border-width:.46em .9em;
+ border-image:url('assets/ui_btn_navy.png') 22 36 22 36 fill / .52em .95em / 0 stretch;
+ padding:.06em .4em;cursor:pointer;pointer-events:auto;
+ text-shadow:0 1px 2px #070c1c;
+ filter:drop-shadow(0 3px 6px #04081499);
+ transition:transform .12s ease,filter .15s ease
+}
+button:hover,button:focus-visible{color:#fffbe8;filter:brightness(1.16) drop-shadow(0 4px 10px #ffd27a44);outline:none}
+button:active{transform:translateY(1px) scale(.985)}
+button:disabled{opacity:.48;cursor:default;filter:grayscale(.35)}
+button.main{
+ color:#2b190f;font-weight:800;text-shadow:0 1px 0 #fff4ca99;
+ border-image:url('assets/ui_btn_gold.png') 22 36 22 36 fill / .52em .95em / 0 stretch
+}
+button.main:hover,button.main:focus-visible{color:#3c2010;filter:brightness(1.1) drop-shadow(0 4px 12px #ffcf6e66)}
+button.smallBtn{font-size:.82em;border-width:.38em .74em;padding:.02em .28em}
+
+input{
+ font:inherit;color:#fff5dc;border-radius:.42em;padding:.34em .72em;width:11em;
+ border:1.5px solid #c99b56;background:#0e172ded;box-shadow:inset 0 2px 5px #050a1688;
+ user-select:text;cursor:text;outline:none
+}
+input:focus{border-color:#ffe39d;box-shadow:0 0 0 2px #ffd87a33,inset 0 2px 5px #050a1688}
+
+strong,b,h1,h2,h3,p{margin:0}
+h1,h2,h3,.serif{font-family:"Songti TC","Noto Serif TC",Georgia,serif}
+h1{font-size:5.3cqw;letter-spacing:.14em;line-height:1.25;color:#fff2cc;text-shadow:0 4px 0 #141c38,0 0 26px #ffd97d55}
+h2{font-size:1.36em;letter-spacing:.08em;color:#ffe6a8;text-shadow:0 2px 4px #060a18}
+h3{font-size:1.08em}
+small,.fine{font-size:.82em;color:#c9d9e8}
+em{font-style:normal;color:#f7cf7e}
+p{margin:.42em 0}
+
+/* Ornate frames */
+.box,.panel{
+ position:relative;background:transparent;border:0 solid transparent;
+ border-width:1.15em 1.25em;
+ border-image:url('assets/ui_frame.png') 68 68 68 68 fill / 1.55em 1.55em / 0 stretch;
+ padding:.25em .58em;
+ filter:drop-shadow(0 .5em 1.3em #040815cc)
+}
+.panel{width:min(78%,44em);max-height:89%;overflow:auto;overscroll-behavior:contain;pointer-events:auto;padding:.3em .75em .45em}
+.hr{height:2px;border:0;background:linear-gradient(90deg,transparent,#e6b86899 20%,#ffe49d 50%,#e6b86899 80%,transparent);margin:.62em 0}
+
+/* Modal overlay */
+#modal:not(:empty){pointer-events:auto;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 50%,#0a132966,#050914b5);z-index:20}
+#modal.title{
+ background:linear-gradient(95deg,#071128e8 0%,#091632bd 46%,transparent 78%),linear-gradient(0deg,#060f24b5 0%,transparent 36%);
+ justify-content:flex-start
+}
+.intro{margin-left:6.5%;width:52%;position:relative}
+.intro .badge{
+ display:inline-block;letter-spacing:.2em;font-size:.84em;padding:.18em .82em;border-radius:99px;
+ background:#101c38cc;border:1px solid #d4a65a77;color:#ffe39d;margin-bottom:.45em
+}
+.intro .subtitle{letter-spacing:.24em;color:#ffe6b2;margin:.3em 0 1.05em;font-size:1.04em;text-shadow:0 2px 6px #070e21}
+.intro .lead{color:#dbe6f2;font-size:.9em;max-width:34em;margin-bottom:1.15em;text-shadow:0 1px 4px #040814}
+.genderPick{display:flex;gap:.55em;align-items:center;margin-bottom:.95em;flex-wrap:wrap}
+.genderBtn{
+ display:inline-flex;align-items:center;gap:.45em;padding:.12em .55em;font-size:.88em;
+ opacity:.78
+}
+.genderBtn.selected{opacity:1;filter:brightness(1.18) drop-shadow(0 0 10px #ffd87a88);color:#ffe9a8}
+.genderBtn img{width:1.9em;height:1.9em;border-radius:50%;border:1.5px solid #e6b968;image-rendering:pixelated}
+.intro .actions{display:flex;flex-wrap:wrap;gap:.55em;align-items:center}
+.intro .actions button{min-width:10.5em}
+.intro .foot{margin-top:1.15em;font-size:.78em;color:#bfd2e6;text-shadow:0 1px 4px #040814}
+
+/* Dialogue */
+#modal.talk{align-items:flex-end;justify-content:center;background:linear-gradient(0deg,#050b1c88 0%,transparent 34%)}
+.dialog{
+ width:min(68%,37em);margin-bottom:1.6%;min-height:4.9em;cursor:pointer;position:relative;
+ padding:.26em .82em .2em;
+ border-width:.92em 1.05em;
+ border-image:url('assets/ui_frame.png') 68 68 68 68 fill / 1.25em 1.25em / 0 stretch
+}
+.dialog.hasPortrait{padding-left:clamp(4.8em,8cqw,6.7em)}
+.dlgPortrait{
+ width:clamp(68px,11.2cqw,140px);height:auto;image-rendering:pixelated;
+ position:absolute;left:-2.3em;bottom:.15em;pointer-events:none;
+ filter:drop-shadow(0 4px 10px #040814dd);z-index:2
+}
+.dialog::before{
+ content:"";position:absolute;top:-1.06em;left:50%;translate:-50% 0;
+ width:1.3em;height:1.3em;background:url('assets/ui_star.png') center/contain no-repeat;
+ pointer-events:none;filter:drop-shadow(0 2px 4px #040814cc)
+}
+.dialog h3{
+ display:inline-block;color:#ffe299;letter-spacing:.08em;font-size:.9em;
+ background:transparent;border:0 solid transparent;
+ border-width:.34em .86em;
+ border-image:url('assets/ui_nameplate.png') 18 42 18 42 fill / .42em .92em / 0 stretch;
+ padding:0 .18em;margin:-.24em 0 .18em -.16em;
+ text-shadow:0 1px 2px #060a18;filter:drop-shadow(0 2px 5px #040814aa)
+}
+.dialog p{line-height:1.62;font-size:1em;white-space:pre-line;color:#fff6e2;text-shadow:0 1px 2px #070d1f;margin:.18em 0}
+.more{display:block;text-align:right;color:#cfe0ef;font-size:.73em;margin-top:.15em;animation:bob 1.5s ease-in-out infinite}
+@keyframes bob{0%,100%{translate:0 0;opacity:.76}50%{translate:0 2px;opacity:1}}
+
+/* Choices inside dialogue */
+.choices{display:flex;flex-wrap:wrap;gap:.5em;margin-top:.55em}
+.choices button{font-size:.9em}
+
+/* Exploration HUD */
+#hud>*{position:absolute;pointer-events:auto}
+#status{
+ left:1.4%;top:2%;padding:.08em .48em;line-height:1.42;max-width:44%;
+ border-width:.82em .96em;
+ border-image:url('assets/ui_frame.png') 68 68 68 68 fill / 1.05em 1.05em / 0 stretch
+}
+#status b{color:#ffe6ad;letter-spacing:.05em;display:block;font-size:.94em}
+#status span{font-size:.82em;color:#d6e5f5;display:block}
+#topTools{right:1.4%;top:2%;display:flex;gap:.38em;align-items:center}
+#lampTracker{
+ left:1.4%;bottom:2.2%;display:flex;gap:.36em;align-items:center;
+ background:#0b1428dd;border:1px solid #d4a65a66;border-radius:99px;
+ padding:.24em .72em;font-size:.78em;color:#e7d9b8;
+ box-shadow:0 4px 12px #030712aa
+}
+.lampDot{width:.76em;height:.76em;border-radius:50%;background:#263759;border:1px solid #7f95b5;transition:all .3s ease}
+.lampDot.lit{background:#ffd772;border-color:#fff5cc;box-shadow:0 0 8px #ffcf66}
+
+/* Battle HUD */
+#battleHud{z-index:12}
+#battleHud[hidden]{display:none}
+#battleTop{
+ position:absolute;top:1.8%;left:50%;translate:-50% 0;
+ display:flex;gap:.95em;align-items:center;flex-wrap:nowrap;white-space:nowrap;
+ padding:.06em .65em;pointer-events:auto;
+ border-width:.76em .95em;
+ border-image:url('assets/ui_frame.png') 68 68 68 68 fill / 1em 1em / 0 stretch
+}
+#battleTop strong{color:#ffe59d;font-size:.95em}
+#battleTop .hearts{color:#ff8496;letter-spacing:.06em;text-shadow:0 1px 3px #14050a}
+#battleTop .mp{color:#8ce8ff;font-weight:700}
+#battleTop .prog{color:#fff0c4;font-size:.88em}
+#battlePause{position:absolute;right:1.5%;top:2.2%;pointer-events:auto}
+#battleBanner{
+ position:absolute;top:14.2%;left:50%;translate:-50% 0;
+ background:#0c1730e8;border:1px solid #e4b56699;border-radius:99px;
+ padding:.22em .9em;font-size:.84em;color:#fff2cc;text-align:center;
+ max-width:74%;box-shadow:0 4px 14px #040915bb;transition:opacity .25s
+}
+#bossBarWrap:not([hidden])+#battleBanner{top:19.2%}
+#bossBarWrap{
+ position:absolute;top:13.8%;left:50%;translate:-50% 0;width:min(44%,22em);
+ background:#0b1328e6;border:1.5px solid #d4a65a;border-radius:99px;padding:.16em;
+ box-shadow:0 4px 12px #030712cc
+}
+#bossBarWrap[hidden]{display:none}
+#bossBarFill{height:.52em;border-radius:99px;background:linear-gradient(90deg,#d85a6c,#ffbe63);width:100%;transition:width .18s ease}
+#bossBarLabel{position:absolute;top:-1.38em;left:50%;translate:-50% 0;font-size:.74em;color:#ffe6ad;white-space:nowrap;text-shadow:0 1px 3px #040814}
+
+/* Bottom-right Combat Skill Bar (3 canon spells) */
+#skillBar{
+ position:absolute;right:1.8%;bottom:4.2%;display:flex;gap:.52em;pointer-events:auto
+}
+.skillBtn{
+ position:relative;width:3.85em;height:3.85em;border-radius:50%;padding:0;
+ border:2px solid #dfa958;background:radial-gradient(circle at 35% 30%,#233a69,#0e1933);
+ box-shadow:0 4px 12px #030712cc;display:grid;place-items:center;cursor:pointer;
+ transition:transform .12s,filter .15s,border-color .15s
+}
+.skillBtn:hover{filter:brightness(1.18);border-color:#ffeba8}
+.skillBtn:active{transform:scale(.94)}
+.skillBtn.selected{border-color:#84ecff;box-shadow:0 0 14px #6be3ffaa,0 4px 12px #030712cc}
+.skillBtn.cooling{opacity:.58;filter:grayscale(.45)}
+.skillBtn img{width:68%;height:68%;image-rendering:pixelated;pointer-events:none}
+.skillBtn .keyTag{
+ position:absolute;top:-.32em;left:-.2em;background:#13203d;border:1px solid #d4a65a;
+ color:#ffe6a8;font-size:.58em;padding:.02em .36em;border-radius:6px;line-height:1.25
+}
+.skillBtn .lbl{
+ position:absolute;bottom:-.65em;left:50%;translate:-50% 0;white-space:nowrap;
+ background:#0b1326ee;border:1px solid #b58d4e88;border-radius:6px;
+ font-size:.56em;padding:.02em .36em;color:#fff0cc
+}
+.skillBtn .cdMask{
+ position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;
+ background:#070d1cbb;color:#ffefb8;font-weight:800;font-size:.82em
+}
+.skillBtn .cdMask:empty{display:none}
+#battleControlsHint{
+ position:absolute;left:1.6%;bottom:2.4%;background:#0b1428d9;border:1px solid #c99d5866;
+ border-radius:10px;padding:.24em .66em;font-size:.74em;color:#d6e4f2;max-width:52%
+}
+
+/* Interactive hotspot tags */
+.tag{
+ position:absolute;translate:-50% -100%;white-space:nowrap;
+ background:linear-gradient(180deg,#12203ee8,#0b1326ee);
+ border:1px solid #a88f64aa;padding:.08em .54em;border-radius:.42em;
+ font-size:.76em;color:#f7edd4;text-shadow:0 1px 2px #000;
+ box-shadow:0 2px 8px #04081499;pointer-events:auto;cursor:pointer;
+ transition:transform .12s ease,border-color .15s ease,box-shadow .15s ease
+}
+.tag:hover,.tag.hovered{border-color:#74d6ff;color:#fff;box-shadow:0 0 12px #52c7ffaa,0 2px 8px #040814cc;transform:translate(-50%,-104%)}
+.tag.target{color:#ffe18e;border-color:#e8b661;box-shadow:0 0 10px #ffcf6e55}
+.tag.target::before{content:"✦ "}
+.tag.done{opacity:.78;border-color:#69908a;color:#c9e8df}
+.tag.done::before{content:"✓ "}
+
+/* Toast */
+#toast{
+ position:absolute;top:2.8%;left:50%;translate:-50% 0;z-index:30;
+ background:transparent;border:0 solid transparent;
+ border-width:.34em .88em;
+ border-image:url('assets/ui_toast_frame.png') 18 38 18 38 fill / .42em .92em / 0 stretch;
+ padding:.06em .58em;color:#ffeaa8;pointer-events:none;
+ text-align:center;font-size:1.34cqw;opacity:0;transition:opacity .25s;max-width:70%;
+ filter:drop-shadow(0 5px 14px #040915cc);text-shadow:0 1px 2px #060a18
+}
+
+/* Codex / Ending cards */
+.codexGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48em;margin-top:.42em}
+.codexCard{
+ background:#0f1a33cc;border:1px solid #c99d5677;border-radius:10px;padding:.42em .58em
+}
+.codexCard.locked{opacity:.55;border-style:dashed}
+.codexCard h3{color:#ffe299;font-size:.9em;margin-bottom:.14em}
+.codexCard .era{display:inline-block;font-size:.68em;color:#9cdcf7;background:#162b4d;padding:.04em .4em;border-radius:6px;margin-bottom:.18em}
+.codexCard p{font-size:.74em;line-height:1.45;color:#e6eef7;margin:.12em 0 0}
+.endingRow{display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:.5em 0}
+.endingPortraits{display:flex;gap:.35em;align-items:center}
+.endingPortraits img{width:2.7em;height:2.7em;border-radius:50%;border:1.5px solid #e4b566;image-rendering:pixelated;background:#13213f}
+.panelClose{position:absolute;top:.35em;right:.35em;font-size:.82em;padding:0 .38em;border-width:.32em .62em}
+.menuRow{display:flex;flex-wrap:wrap;gap:.5em;margin:.55em 0}
+.notePreview{
+ background:#121e3acc;border-left:3px solid #f0be67;border-radius:6px;
+ padding:.45em .75em;margin:.55em 0;color:#fff2d0;font-size:.9em
+}
+#hud[hidden],#labels[hidden]{display:none}
+@media (max-width:680px){
+ .codexGrid{grid-template-columns:1fr}
+ .intro{width:86%;margin-left:7%}
+ #battleControlsHint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+ <canvas id="world" width="640" height="360"></canvas>
+ <div id="labels" hidden></div>
+
+ <div id="hud" hidden>
+  <div id="status" class="box">
+   <b id="sceneTitle">雪夜中庭</b>
+   <span id="sceneGoal">與同伴聊聊，並點亮中庭的常青燈火</span>
+  </div>
+  <div id="topTools">
+   <button id="codexBtn" class="smallBtn" title="查看已收集的聖誕起源手札">冬夜手札 <span id="codexCount">0/4</span></button>
+   <button id="muteBtn" class="smallBtn" title="切換音效與冬夜旋律">♫ 開</button>
+   <button id="menuBtn" class="smallBtn" title="選單與章節重玩">選單</button>
+  </div>
+  <div id="lampTracker" title="冬夜的四盞燈進度">
+   <span>冬夜燈火</span>
+   <i class="lampDot" data-i="0"></i>
+   <i class="lampDot" data-i="1"></i>
+   <i class="lampDot" data-i="2"></i>
+   <i class="lampDot" data-i="3"></i>
+  </div>
+ </div>
+
+ <div id="battleHud" hidden>
+  <div id="battleTop" class="box">
+   <strong id="battleTitle">霜影小搗蛋鬼</strong>
+   <span class="hearts" id="battleHp">♥♥♥♥♥</span>
+   <span class="mp" id="battleMp">✦ 6</span>
+   <span class="prog" id="battleProg">波次 1/2</span>
+  </div>
+  <button id="battlePause" class="smallBtn">暫停</button>
+  <div id="bossBarWrap" hidden>
+   <div id="bossBarLabel">霜鐘守衛</div>
+   <div id="bossBarFill"></div>
+  </div>
+  <div id="battleBanner">點空地走位閃避紅圈，點敵人施放「星葉微擊」！</div>
+  <div id="battleControlsHint">移動：點地面 / WASD　｜　星葉微擊：點敵人或空白鍵　｜　瞬移：1 / 右鍵　｜　引光術：2 / E</div>
+  <div id="skillBar">
+   <div class="skillBtn selected" id="sk_leaf" role="button" tabindex="0" title="星葉微擊（0 魔力）：點擊敵人或按空白鍵施放旋葉星光">
+    <span class="keyTag">空白</span>
+    <img src="assets/skill_leaf.png" alt="星葉微擊">
+    <span class="lbl">星葉微擊</span>
+    <span class="cdMask" id="cd_leaf"></span>
+   </div>
+   <div class="skillBtn" id="sk_blink" role="button" tabindex="0" title="瞬移（1 魔力）：快速閃避紅區攻擊，按 1 或點這裡後點落點">
+    <span class="keyTag">1</span>
+    <img src="assets/skill_blink.png" alt="瞬移">
+    <span class="lbl">瞬移</span>
+    <span class="cdMask" id="cd_blink"></span>
+   </div>
+   <div class="skillBtn" id="sk_ray" role="button" tabindex="0" title="引光術（1 魔力）：照亮寒霧護盾或熄滅的碼頭燈柱，按 2 或 E">
+    <span class="keyTag">2/E</span>
+    <img src="assets/skill_ray.png" alt="引光術">
+    <span class="lbl">引光術</span>
+    <span class="cdMask" id="cd_ray"></span>
+   </div>
+  </div>
+ </div>
+
+ <div id="modal"></div>
+ <div id="toast"></div>
+</div>
+
+<script src="story.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
