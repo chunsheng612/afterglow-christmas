@@ -266,7 +266,7 @@ p{margin:.42em 0}
 
 /* Receipt & Toast */
 #receipt{
- position:absolute;bottom:11%;left:1.6%;padding:.42em .88em;max-width:64%;
+ position:absolute;bottom:14.8%;left:1.6%;padding:.42em .88em;max-width:64%;
  font-size:clamp(11px,1.38cqw,20px);border:1px solid #bd9758;border-radius:6px;
  color:#ffe6ac;background:#10182bef;z-index:18;pointer-events:none;
  box-shadow:0 4px 14px #040814cc
@@ -281,6 +281,12 @@ p{margin:.42em 0}
  text-align:center;font-size:1.34cqw;opacity:0;transition:opacity .25s;max-width:70%;
  filter:drop-shadow(0 5px 14px #040915cc);text-shadow:0 1px 2px #060a18
 }
+#warpFade{
+ position:absolute;inset:0;pointer-events:none;z-index:35;
+ background:radial-gradient(circle at 50% 50%,#7ce8ff55,#081228f5 72%);
+ opacity:0;transition:opacity .38s ease
+}
+#warpFade.on{opacity:1}
 
 /* World interactive tags (hover-only blue glow + M starlight reveal + optional show-all toggle) */
 .tag{
@@ -525,10 +531,11 @@ p{margin:.42em 0}
  <div id="modal"></div>
  <div id="receipt" hidden></div>
  <div id="toast"></div>
+ <div id="warpFade"></div>
 </div>
 <div id="rotate">建議將手機橫放，享受完整星穹冬夜視野 ✦</div>
 
-<script src="story.js?v=5"></script>
-<script src="game.js?v=5"></script>
+<script src="story.js?v=6"></script>
+<script src="game.js?v=6"></script>
 </body>
 </html>

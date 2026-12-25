@@ -33,7 +33,7 @@
   'npc_ino', 'npc_lia', 'npc_ron', 'npc_chef', 'sp_npc_chef_walk',
   'sp_imp_run', 'sp_armor_shield_walk', 'sp_armor_shield_dash', 'sp_armor_lance_walk', 'sp_armor_lance_attack',
   'sp_armor_warden_walk', 'sp_armor_warden_attack', 'sp_clock_bird',
-  'fx_spell_burst', 'fx_floating_candles', 'fx_wisp', 'fx_rune_circle', 'fx_crystal_aura',
+  'fx_spell_burst', 'fx_floating_candles', 'fx_wisp', 'fx_rune_circle', 'fx_crystal_aura', 'fx_portal_glow',
   'sp_candle_flicker', 'sp_lantern_sway', 'sp_firefly_glow',
   'prop_bench', 'prop_lantern_warm', 'prop_soup_bowl', 'prop_lamp', 'prop_white_lamp',
   'prop_ledger_pair', 'prop_paper_letter', 'prop_blue_pencil', 'prop_rug_red',
@@ -99,6 +99,15 @@
   reward() { [440, 554, 659, 880].forEach((f, i) => tone(f, 0.5, 0.038, 'triangle', null, i * 0.1)); },
   lamp() { [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, 0.26, 0.036, 'triangle', null, i * 0.085)); },
   win() { [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) => tone(n, 0.34, 0.04, 'triangle', null, i * 0.105)); },
+  portal() {
+   tone(329.6, 0.32, 0.036, 'sine', 659.25);
+   tone(523.25, 0.38, 0.032, 'triangle', 1046.5, 0.08);
+   tone(783.99, 0.42, 0.025, 'sine', 1318.5, 0.16);
+  },
+  shutter() {
+   tone(1800, 0.04, 0.04, 'square', 420);
+   tone(980, 0.06, 0.03, 'triangle', 260, 0.06);
+  },
   silentNight() {
    // Gentle music-box phrase of Silent Night (G-A-G-E, G-A-G-E, D-D-B, C-C-G)
    const notes = [
@@ -139,6 +148,7 @@
    mpCur: 10,
    blessingTo: '',
    blessingText: '願今夜走在雪裡的人，都能看見一盞替自己留著的燈。',
+   stockingGift: '金黃小橘子',
    flags: {},
    items: {}, // { id: [name, detail, location] }
    mem: [],   // Chronological journey memories
@@ -190,6 +200,8 @@
   stageProps: [],   // [{ type, x, y, face, shield, walk }] cutscene enemy previews!
   showSockAtFeet: false,
   tourStep: -1,     // -1 = off, 0..2 = 3-button bottom-right wheel spotlight tour!
+  warping: false,
+  portalCooldown: 0,
   player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, dir: 'SE', back: false, walk: 0, castT: 0 },
   cat: { x: 102, y: 298, tx: 102, ty: 298, face: 1, dir: 'SE', back: false, walk: 0 },
   sitting: null,   // { x, y } when sitting on a bench
@@ -242,7 +254,7 @@
   const sc = currentScene();
   const idx = save.sceneIdx;
   if (save.lamps[idx]) {
-   const exitHs = sc.hotspots.find(h => h.kind === 'exit');
+   const exitHs = sc.hotspots.find(h => (h.kind === 'portal' && h.showWhen) || h.kind === 'exit');
    return [exitHs ? exitHs.id : null, sc.goalAfter];
   }
   if (sc.id === 'courtyard') {
@@ -903,7 +915,7 @@
   for (const hs of visibleHotspots()) {
    const isHover = state.hoveredId === hs.id;
    const isTarget = hs.id === goalId;
-   const show = isHover || save.tags || guideActive || (hs.kind === 'exit');
+   const show = isHover || save.tags || guideActive || (hs.kind === 'exit') || (hs.kind === 'portal');
    if (!show) continue;
    const yTop = hs.y - (hs.h || 48) - 4;
    html += `<button class="tag${isHover ? ' hovered' : ''}${isTarget ? ' target' : ''}" data-ref="${hs.id}" style="left:${hs.x / W * 100}%;top:${yTop / H * 100}%">${escapeHtml(hs.label)}</button>`;
@@ -1228,8 +1240,40 @@
   if ($('bagGirl')) $('bagGirl').onclick = () => { SFX.click(); save.gender = 'girl'; persist(); openJournal('about'); };
  }
 
- // ---- Scene Management ----
- function enterScene(idx, showOpening = false) {
+ // ---- Scene & Magic Portal Management ----
+ function visiblePortals() {
+  const sc = currentScene();
+  return (sc.portals || []).filter(pt => {
+   if (pt.showWhen) {
+    const idx = Number(pt.showWhen.replace('lamp', ''));
+    return !!save.lamps[idx];
+   }
+   return true;
+  });
+ }
+
+ function usePortal(portal) {
+  if (state.warping || !portal) return;
+  standUp();
+  state.warping = true;
+  state.pendingAction = null;
+  state.player.walk = 0;
+  SFX.portal();
+  spawnBurst(state.player.x, state.player.y - 22, portal.color || '#7ce8ff', 22);
+  const fade = $('warpFade');
+  if (fade) fade.classList.add('on');
+  setTimeout(() => {
+   enterScene(portal.target, false, portal.spawnX, portal.spawnY);
+   state.portalCooldown = 1.6;
+   spawnBurst(state.player.x, state.player.y - 22, portal.color || '#7ce8ff', 18);
+   setTimeout(() => {
+    if (fade) fade.classList.remove('on');
+    state.warping = false;
+   }, 90);
+  }, 390);
+ }
+
+ function enterScene(idx, showOpening = false, customX = null, customY = null) {
   save.sceneIdx = clamp(idx, 0, DATA.scenes.length - 1);
   persist();
   const sc = currentScene();
@@ -1241,15 +1285,17 @@
   state.bubbles = [];
   state.hoveredId = null;
   state.near = null;
-  state.player.x = state.player.tx = sc.spawn.x;
-  state.player.y = state.player.ty = sc.spawn.y;
-  state.player.face = 1;
-  state.player.dir = 'SE';
+  const sx = customX != null ? customX : sc.spawn.x;
+  const sy = customY != null ? customY : sc.spawn.y;
+  state.player.x = state.player.tx = sx;
+  state.player.y = state.player.ty = sy;
+  state.player.face = sx > 320 ? -1 : 1;
+  state.player.dir = sx > 320 ? 'SW' : 'SE';
   state.player.walk = 0;
-  state.cat.x = state.cat.tx = sc.besSpot.x;
-  state.cat.y = state.cat.ty = sc.besSpot.y;
-  state.cat.face = 1;
-  state.cat.dir = 'SE';
+  state.cat.x = state.cat.tx = clamp(sx + (sx > 320 ? 28 : -28), sc.walkBounds.minX, sc.walkBounds.maxX);
+  state.cat.y = state.cat.ty = clamp(sy + 4, sc.walkBounds.minY, sc.walkBounds.maxY);
+  state.cat.face = state.player.face;
+  state.cat.dir = state.player.dir;
   state.cat.walk = 0;
   resumeExplore();
 
@@ -1392,7 +1438,10 @@
    ], () => startBattle('imps'));
    return;
   }
-  if (id === 'toHall') return enterScene(1);
+  if (hs.kind === 'portal') {
+   return usePortal(hs);
+  }
+  if (id === 'toHall') return usePortal(visiblePortals().find(p => p.id === 'toHall') || { target: 1, spawnX: 118, spawnY: 296 });
 
   // Scene 2: Hall
   if (id === 'almanac') {
@@ -1442,7 +1491,7 @@
    ], () => startBattle('armors'));
    return;
   }
-  if (id === 'toKitchen') return enterScene(2);
+  if (id === 'toKitchen') return usePortal(visiblePortals().find(p => p.id === 'toKitchen') || { target: 2, spawnX: 120, spawnY: 300 });
 
   // Scene 3: Kitchen (Core Santa Claus / Saint Nicholas Origin Story!)
   if (id === 'stocking') {
@@ -1478,7 +1527,7 @@
    return;
   }
   if (id === 'cardTable') return openBlessingCard();
-  if (id === 'toPier') return enterScene(3);
+  if (id === 'toPier') return usePortal(visiblePortals().find(p => p.id === 'toPier') || { target: 3, spawnX: 118, spawnY: 300 });
 
   // Scene 4: Pier
   if (id === 'pierTeam') {
@@ -1507,7 +1556,13 @@
    ], () => startBattle('warden'));
    return;
   }
-  if (id === 'finalePhoto') return showEnding();
+  if (id === 'finalePhoto') {
+   SFX.shutter();
+   state.flashAlpha = 0.85;
+   state.flashCol = '#ffffff';
+   setTimeout(() => showEnding(), 260);
+   return;
+  }
  }
 
  function openBlessingCard() {
@@ -1515,45 +1570,60 @@
   hudEl.hidden = true;
   labelsEl.hidden = true;
   modalEl.className = '';
+  const gifts = ['金黃小橘子', '暖呼呼肉桂糖', '手繪星星書籤'];
+  let pickedGift = save.stockingGift || gifts[0];
+  let picked = save.blessingText;
   modalEl.innerHTML = `
    <div class="panel">
     <button class="closeX" id="cardClose" aria-label="關閉">×</button>
-    <h2>冬夜祝福小卡</h2>
-    <p class="fine">像聖尼古拉悄悄放進長襪的心意一樣，寫下你想送給誰的一句話吧（對象留白也可以，像《餘光之城》一樣不綁定對象）。</p>
+    <h2>冬夜祝福小卡與長襪小禮</h2>
+    <p class="fine">像西元四世紀的聖尼古拉一樣，不留名字也可以——挑一份放進壁爐長襪的小禮，再寫下一句祝福吧。</p>
     <hr class="hr">
     <p><label>想留給誰（可留白）：<br><input id="inpTo" maxlength="16" placeholder="例如：家裡、朋友、晚歸的船員" value="${escapeHtml(save.blessingTo)}"></label></p>
-    <p style="margin-top:.55em">選一句祝福（或直接送出）：</p>
+    <p style="margin-top:.5em">挑一份塞進長襪的小禮：</p>
+    <div class="menuRow" id="giftPick">
+     ${gifts.map(g => `<button class="smallBtn${g === pickedGift ? ' main' : ''}" data-g="${g}">${g}</button>`).join('')}
+    </div>
+    <p style="margin-top:.45em">選一句祝福：</p>
     <div class="menuRow" id="presetMsgs">
      <button class="smallBtn" data-m="願今夜走在雪裡的人，都能看見一盞替自己留著的燈。">為雪夜行者留燈</button>
      <button class="smallBtn" data-m="黑夜再長，太陽和春天總會回來。冬夜平安。">冬至平安祝福</button>
      <button class="smallBtn" data-m="不用知道是誰放的，願你明天早晨在襪子裡發現好消息。">聖尼古拉的匿名心意</button>
     </div>
-    <div class="notePreview" id="msgPreview">${escapeHtml(save.blessingText)}</div>
+    <div class="notePreview" id="msgPreview">${escapeHtml(picked)}</div>
     <div class="menuRow" style="justify-content:flex-end;margin-top:.75em">
-     <button class="main" id="cardSave">放進壁爐上的毛線襪</button>
+     <button class="main" id="cardSave">把「${escapeHtml(pickedGift)}」與字條放進長襪</button>
     </div>
    </div>
   `;
   $('cardClose').onclick = () => { SFX.click(); resumeExplore(); };
-  let picked = save.blessingText;
+  modalEl.querySelectorAll('#giftPick button').forEach(b => {
+   b.onclick = () => {
+    SFX.click();
+    pickedGift = b.dataset.g;
+    modalEl.querySelectorAll('#giftPick button').forEach(x => x.classList.toggle('main', x === b));
+    $('cardSave').textContent = `把「${pickedGift}」與字條放進長襪`;
+   };
+  });
   modalEl.querySelectorAll('#presetMsgs button').forEach(b => {
    b.onclick = () => { SFX.click(); picked = b.dataset.m; $('msgPreview').textContent = picked; };
   });
   $('cardSave').onclick = () => {
    save.blessingTo = $('inpTo').value.trim();
    save.blessingText = picked;
+   save.stockingGift = pickedGift;
    save.flags.wroteCard = true;
    save.mpCur = save.mp;
    lightLamp(2);
    unlockCodex('nicholas');
    grantKeepsake('wrap');
-   addMemory('在柚婆的暖爐廚房聽見聖尼古拉的故事，把冬夜祝福字條悄悄塞進毛線襪。');
+   addMemory(`在柚婆的暖爐廚房把「${pickedGift}」與冬夜祝福字條悄悄塞進壁爐毛線襪。`);
    persist();
    closeModal();
    say([
-    `你把字條折好，輕輕塞進壁爐上暖呼呼的毛線襪裡${save.blessingTo ? `，紙角寫著給「${save.blessingTo}」` : ''}。`,
-    '柚婆端來一碗剛盛好的熱湯，還塞給你一只橘香小布包。魔力與體力全都補滿！',
-    '暖爐廚房的第三盞冬夜燈也亮起來了。現在可以從右側門前往「極光冬湖碼頭」！'
+    { focus: 'stocking', zoom: 2.1, bubble: ['chef', 'heart'], text: `你把「${pickedGift}」和折好的字條輕輕塞進壁爐上暖呼呼的毛線襪裡${save.blessingTo ? `，紙角寫著給「${save.blessingTo}」` : ''}。` },
+    { focus: 'chef', zoom: 1.9, hop: 'chef', speaker: '柚婆', text: '喝碗熱湯暖暖身子，再帶著這只橘香小布包吧！魔力與體力全都補滿啦！' },
+    { focus: 'toPier', zoom: 1.75, speaker: '柚婆', text: '暖爐廚房的第三盞冬夜燈也亮起來了。走進右邊的「極光傳送門」，就能出發去碼頭點亮最後一盞燈囉！' }
    ]);
   };
  }
@@ -2229,7 +2299,7 @@
      </div>
     </div>
     <div class="notePreview">
-     <strong>你留在壁爐毛線襪裡的祝福${save.blessingTo ? `（給 ${escapeHtml(save.blessingTo)}）` : ''}：</strong><br>
+     <strong>你放進壁爐毛線襪的小禮「${escapeHtml(save.stockingGift || '金黃小橘子')}」與祝福${save.blessingTo ? `（給 ${escapeHtml(save.blessingTo)}）` : ''}：</strong><br>
      「${escapeHtml(save.blessingText)}」
     </div>
     <div class="codexGrid">
@@ -2737,6 +2807,41 @@
   }
  }
 
+ function drawPortal(pt, hover = false) {
+  const t = state.time;
+  const col = pt.color || '#7ce8ff';
+  const pulse = 0.8 + 0.2 * Math.sin(t * 4.2);
+
+  // Rotating rune ring flat on the ground
+  ctx.save();
+  ctx.translate(round(pt.x), round(pt.y + 4));
+  ctx.scale(1, 0.42);
+  ctx.rotate(t * 0.9);
+  ctx.globalAlpha = hover ? 0.95 : 0.72;
+  if (imgs.fx_rune_circle && imgs.fx_rune_circle.naturalWidth) {
+   ctx.drawImage(imgs.fx_rune_circle, -32, -32, 64, 64);
+  }
+  ctx.restore();
+
+  // Soft vertical aura + swirling portal core
+  softPool(pt.x, pt.y - 24, hover ? 40 : 32, hover ? 52 : 44, col, hover ? 0.45 : 0.28 * pulse);
+  if (imgs.fx_portal_glow && imgs.fx_portal_glow.naturalWidth) {
+   ctx.save();
+   ctx.globalCompositeOperation = 'lighter';
+   ctx.globalAlpha = hover ? 0.96 : 0.82 * pulse;
+   const sz = round((hover ? 66 : 58) + Math.sin(t * 5) * 3);
+   ctx.drawImage(imgs.fx_portal_glow, round(pt.x - sz / 2), round(pt.y - sz + 4), sz, sz);
+   ctx.restore();
+  }
+  // Rising portal sparkles
+  for (let i = 0; i < 4; i++) {
+   const p = ((t * 0.9 + i * 0.25) % 1);
+   const sx = pt.x + Math.sin(t * 3 + i * 1.9) * 14;
+   const sy = pt.y - 4 - p * 48;
+   pixelStar(sx, sy, i % 2 ? 1 : 2, '#fff9d8');
+  }
+ }
+
  function drawExploreEntities() {
   const sc = currentScene();
   const guideActive = state.guideUntil > state.time;
@@ -2754,6 +2859,10 @@
   }
 
   const drawables = [];
+  // Magic Portals for switching maps (forward & return!)
+  for (const pt of visiblePortals()) {
+   drawables.push({ y: pt.y - 6, fn: () => drawPortal(pt, state.hoveredId === pt.id) });
+  }
   if (sc.bench) {
    drawables.push({ y: sc.bench.y, fn: () => drawBench(sc.bench.x, sc.bench.y, state.hoveredId === 'bench') });
   }
@@ -2862,6 +2971,17 @@
   const sc = currentScene();
   const p = state.player;
   const spd = 128;
+
+  // Portal cooldown & automatic step-in warp!
+  state.portalCooldown = Math.max(0, state.portalCooldown - dt);
+  if (!state.warping && state.portalCooldown <= 0 && !state.sitting && !state.floorSit) {
+   for (const pt of visiblePortals()) {
+    if (dist(p.x, p.y, pt.x, pt.y) < 26) {
+     usePortal(pt);
+     return;
+    }
+   }
+  }
 
   // Slow MP regen
   if (save.mpCur < save.mp) {

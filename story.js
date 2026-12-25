@@ -81,13 +81,16 @@ window.XMAS_DATA = {
    chapter: '第一幕 · 12/24 18:10',
    goalBefore: '看看拱門冬青花環，和洛恩、伊諾聊聊冬至與常青枝的由來',
    goalReady: '靠近「中庭冷杉樹」，掛上最後一束常青枝並找回第一頁書頁',
-   goalAfter: '第一盞燈亮起來了！往右方「星光大廳拱門」前進',
+   goalAfter: '第一盞燈亮起來了！走進右方「星光傳送門」前往星光大廳',
    bg: { atlas: 'winter_atlas', qx: 1, qy: 0 },
    walkBounds: { minX: 48, maxX: 592, minY: 250, maxY: 332 },
    spawn: { x: 128, y: 298 },
    besSpot: { x: 96, y: 302, dryNote: 'Bes 嫌雪濕，乖乖踩在掃淨的石階邊甩了甩前爪。' },
    snow: true,
    bench: { x: 196, y: 274 },
+   portals: [
+    { id: 'toHall', label: '傳送門 → 星光大廳', x: 572, y: 296, target: 1, spawnX: 118, spawnY: 296, showWhen: 'lamp0', color: '#7ce8ff' }
+   ],
    npcs: [
     { id: 'ron', name: '洛恩', x: 294, y: 284, face: -1 },
     { id: 'ino', name: '伊諾', x: 382, y: 288, face: -1 }
@@ -98,7 +101,7 @@ window.XMAS_DATA = {
     { id: 'ron', label: '洛恩', x: 294, y: 284, kind: 'npc', h: 54, targetUntil: 'talkedRon' },
     { id: 'ino', label: '伊諾', x: 382, y: 288, kind: 'npc', h: 54, targetUntil: 'talkedIno' },
     { id: 'tree', label: '中庭冷杉樹', x: 454, y: 258, kind: 'trigger', h: 60, targetAfter: 'talkedRon' },
-    { id: 'toHall', label: '前往星光大廳 →', x: 578, y: 294, kind: 'exit', h: 48, showWhen: 'lamp0' }
+    { id: 'toHall', label: '傳送門 → 星光大廳', x: 572, y: 296, kind: 'portal', h: 58, showWhen: 'lamp0', target: 1, spawnX: 118, spawnY: 296 }
    ]
   },
   {
@@ -107,22 +110,27 @@ window.XMAS_DATA = {
    chapter: '第二幕 · 12/24 18:45',
    goalBefore: '翻看舊曆書抄本，和莉亞、伊諾聊聊十二月二十五日與《平安夜》',
    goalReady: '靠近「星辰儀底座」，替它引光解凍並找回第二頁書頁',
-   goalAfter: '第二盞燈亮起來了！往右方「暖爐廚房側門」找柚婆喝碗熱湯',
+   goalAfter: '第二盞燈亮起來了！走進右方「暖爐傳送門」找柚婆喝碗熱湯',
    bg: { image: 'hall' },
    walkBounds: { minX: 56, maxX: 584, minY: 238, maxY: 334 },
-   spawn: { x: 112, y: 294 },
+   spawn: { x: 118, y: 296 },
    besSpot: { x: 84, y: 272, dryNote: 'Bes 一進大廳就貼在左側壁爐前的紅地毯上打呼。' },
    snow: false,
+   portals: [
+    { id: 'backCourtyard', label: '← 回雪夜中庭', x: 68, y: 300, target: 0, spawnX: 526, spawnY: 296, color: '#9ee8ff' },
+    { id: 'toKitchen', label: '傳送門 → 暖爐廚房', x: 572, y: 296, target: 2, spawnX: 120, spawnY: 300, showWhen: 'lamp1', color: '#ffd974' }
+   ],
    npcs: [
     { id: 'lia', name: '莉亞', x: 266, y: 274, face: 1 },
     { id: 'ino', name: '伊諾', x: 432, y: 282, face: -1 }
    ],
    hotspots: [
+    { id: 'backCourtyard', label: '← 回雪夜中庭', x: 68, y: 300, kind: 'portal', h: 58, target: 0, spawnX: 526, spawnY: 296 },
     { id: 'almanac', label: '舊曆書抄本', x: 210, y: 264, kind: 'prop', h: 36, targetUntil: 'seenAlmanac' },
     { id: 'lia', label: '莉亞', x: 266, y: 274, kind: 'npc', h: 54, targetUntil: 'talkedLia' },
     { id: 'inoHall', label: '伊諾與琴盒', x: 432, y: 282, kind: 'npc', h: 54, targetUntil: 'talkedInoHall' },
     { id: 'orrery', label: '星辰儀底座', x: 320, y: 226, kind: 'trigger', h: 66, targetAfter: 'talkedLia' },
-    { id: 'toKitchen', label: '前往暖爐廚房 →', x: 576, y: 292, kind: 'exit', h: 48, showWhen: 'lamp1' }
+    { id: 'toKitchen', label: '傳送門 → 暖爐廚房', x: 572, y: 296, kind: 'portal', h: 58, showWhen: 'lamp1', target: 2, spawnX: 120, spawnY: 300 }
    ]
   },
   {
@@ -131,23 +139,28 @@ window.XMAS_DATA = {
    chapter: '第三幕 · 12/24 19:20',
    goalBefore: '看看壁爐上掛著的毛線襪，向柚婆打聽「聖尼古拉」的故事',
    goalReady: '點選「冬夜祝福字條」，留下一句心意放進壁爐長襪',
-   goalAfter: '第三盞燈亮起來了！往右方「前往極光碼頭 →」赴最後之約',
+   goalAfter: '第三盞燈亮起來了！走進右方「極光傳送門」赴最後之約',
    bg: { atlas: 'winter_atlas', qx: 1, qy: 1 },
    walkBounds: { minX: 58, maxX: 586, minY: 254, maxY: 336 },
-   spawn: { x: 114, y: 300 },
+   spawn: { x: 120, y: 300 },
    besSpot: { x: 320, y: 278, dryNote: 'Bes 窩在壁爐前的暖石旁，尾巴輕輕掃過一隻舊毛線襪。' },
    snow: false,
+   portals: [
+    { id: 'backHall', label: '← 回星光大廳', x: 70, y: 304, target: 1, spawnX: 526, spawnY: 296, color: '#9ee8ff' },
+    { id: 'toPier', label: '傳送門 → 極光碼頭', x: 572, y: 304, target: 3, spawnX: 118, spawnY: 300, showWhen: 'lamp2', color: '#78ffd0' }
+   ],
    npcs: [
     { id: 'chef', name: '柚婆', x: 246, y: 276, face: 1 },
     { id: 'lia', name: '莉亞', x: 446, y: 286, face: -1 },
     { id: 'ron', name: '洛恩', x: 512, y: 296, face: -1 }
    ],
    hotspots: [
+    { id: 'backHall', label: '← 回星光大廳', x: 70, y: 304, kind: 'portal', h: 58, target: 1, spawnX: 526, spawnY: 296 },
     { id: 'stocking', label: '壁爐毛線襪', x: 318, y: 174, kind: 'prop', h: 36, targetUntil: 'seenStocking' },
     { id: 'chef', label: '柚婆與熱湯鍋', x: 246, y: 276, kind: 'npc', h: 54, targetUntil: 'talkedChef' },
     { id: 'friendsKitchen', label: '莉亞與洛恩', x: 472, y: 288, kind: 'npc', h: 54, targetUntil: 'talkedKitchenFriends' },
     { id: 'cardTable', label: '冬夜祝福字條', x: 172, y: 286, kind: 'trigger', h: 38, targetAfter: 'talkedChef' },
-    { id: 'toPier', label: '前往極光碼頭 →', x: 576, y: 302, kind: 'exit', h: 48, showWhen: 'lamp2' }
+    { id: 'toPier', label: '傳送門 → 極光碼頭', x: 572, y: 304, kind: 'portal', h: 58, showWhen: 'lamp2', target: 3, spawnX: 118, spawnY: 300 }
    ]
   },
   {
@@ -163,12 +176,16 @@ window.XMAS_DATA = {
    besSpot: { x: 76, y: 288, dryNote: 'Bes 躲在碼頭木棚的乾屋簷下，只探出半個腦袋望著湖上的極光。' },
    snow: true,
    bench: { x: 162, y: 278 },
+   portals: [
+    { id: 'backKitchen', label: '← 回暖爐廚房', x: 66, y: 304, target: 2, spawnX: 526, spawnY: 300, color: '#ffd974' }
+   ],
    npcs: [
     { id: 'ino', name: '伊諾', x: 246, y: 294, face: 1 },
     { id: 'lia', name: '莉亞', x: 304, y: 304, face: 1 },
     { id: 'ron', name: '洛恩', x: 364, y: 292, face: 1 }
    ],
    hotspots: [
+    { id: 'backKitchen', label: '← 回暖爐廚房', x: 66, y: 304, kind: 'portal', h: 58, target: 2, spawnX: 526, spawnY: 300 },
     { id: 'bench', label: '碼頭長椅', x: 162, y: 278, kind: 'bench', h: 36 },
     { id: 'pierTeam', label: '碼頭上的同伴', x: 298, y: 296, kind: 'npc', h: 54, targetUntil: 'talkedPier' },
     { id: 'beacon', label: '結霜的守冬燈柱', x: 488, y: 270, kind: 'trigger', h: 60, targetAfter: 'talkedPier' },
