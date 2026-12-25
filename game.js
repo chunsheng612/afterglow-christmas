@@ -1644,7 +1644,8 @@
    x: 150, y: 294, tx: 150, ty: 294, face: 1, dir: 'E', walk: 0, castT: 0,
    selectedSkill: 'leaf', cdLeaf: 0, cdBlink: 0, cdRay: 0,
    wave: 1, maxWaves: kind === 'warden' ? 3 : 2,
-   enemies: [], shots: [], hazards: [], beams: [], afterimages: [], pops: [], lamps: [],
+   enemies: [], shots: [], hazards: [], beams: [], afterimages: [], pops: [], lamps: [], pickups: [],
+   combo: 0, hitstop: 0, hoveredEnemy: null,
    bannerUntil: 0, shieldHintShown: false, bossPhase: 1, bossBarrier: false, done: false
   };
   state.battle = b;
@@ -1765,10 +1766,15 @@
   const len = Math.max(1, Math.hypot(dx, dy));
   b.face = dx >= 0 ? 1 : -1;
   b.dir = dir8(dx, dy, b.dir);
+  const power = b.combo >= 4;
   b.castT = 0.22;
-  b.cdLeaf = 0.42;
+  b.cdLeaf = power ? 0.34 : 0.38;
   earnTech('leaf');
-  b.shots.push({ x: b.x + b.face * 12, y: b.y - 18, vx: (dx / len) * 320, vy: (dy / len) * 320, life: 1.5, rot: 0 });
+  b.shots.push({
+   x: b.x + b.face * 12, y: b.y - 18,
+   vx: (dx / len) * (power ? 375 : 330), vy: (dy / len) * (power ? 375 : 330),
+   life: 1.5, rot: 0, power
+  });
   SFX.leaf();
  }
 
@@ -1871,13 +1877,16 @@
  function damageEnemy(b, e, dmg, col = '#a9ffbf', label = null) {
   e.hp = Math.max(0, e.hp - dmg);
   e.hitFlash = 0.22;
+  b.combo = (b.combo || 0) + 1;
+  b.hitstop = Math.max(b.hitstop || 0, e.hp <= 0 ? 0.055 : 0.028);
+  state.screenShake = Math.max(state.screenShake, e.hp <= 0 ? 0.12 : 0.055);
   // Physical knockback impulse for small enemies so hits feel punchy!
   if (e.type === 'imp' || e.type === 'bird') {
    const kDir = e.x >= b.x ? 1 : -1;
    e.x = clamp(e.x + kDir * 16, 120, 588);
    e.hopV = 72;
   }
-  spawnBurst(e.x, e.y - 18, col, 9);
+  spawnBurst(e.x, e.y - 18, col, e.hp <= 0 ? 15 : 9);
   addBattlePop(e.x, e.y - 38, label || ('-' + dmg), col);
   SFX.hit();
 
@@ -1896,6 +1905,11 @@
   }
   if (e.hp <= 0) {
    spawnBurst(e.x, e.y - 20, '#ffe394', 18);
+   // Drop glowing collectible pickup (橘子金幣 / 星光糖) for instant reward loop!
+   if (!e.boss) {
+    const pKind = b.hp < b.maxHp ? 'hp' : 'mp';
+    b.pickups.push({ x: e.x, y: clamp(e.y, 248, 326), kind: pKind, t: 0, dur: 9.5 });
+   }
    checkBattleProgress(b);
   }
  }
@@ -1903,6 +1917,7 @@
  function damagePlayer(b, msg) {
   if (b.inv > 0 || b.done) return;
   b.hp = Math.max(0, b.hp - 1);
+  b.combo = 0;
   b.inv = 1.25;
   state.screenShake = 0.24; state.flashAlpha = 0.26; state.flashCol = '#ff7b8e';
   SFX.hurt();
@@ -2005,6 +2020,17 @@
   b.mp = Math.min(b.maxMp, b.mp + dt * 0.95);
   if (b.t > b.bannerUntil) $('battleBanner').style.opacity = '0.86';
 
+  // Hold Space for effortless rapid-fire auto-aim!
+  if (state.keys.Space && b.cdLeaf <= 0) castLeaf();
+
+  // Brief hitstop freeze-frame on impacts for crunchy combat feel
+  if (b.hitstop > 0) {
+   b.hitstop = Math.max(0, b.hitstop - dt);
+   for (let i = b.pops.length - 1; i >= 0; i--) { b.pops[i].t += dt; if (b.pops[i].t >= b.pops[i].dur) b.pops.splice(i, 1); }
+   updateBattleHud();
+   return;
+  }
+
   const kx = (state.keys.ArrowRight || state.keys.KeyD ? 1 : 0) - (state.keys.ArrowLeft || state.keys.KeyA ? 1 : 0);
   const ky = (state.keys.ArrowDown || state.keys.KeyS ? 1 : 0) - (state.keys.ArrowUp || state.keys.KeyW ? 1 : 0);
   const pSpd = 148;
@@ -2042,8 +2068,11 @@
       if (e.boss && b.bossBarrier) setBattleBanner('結界擋住了星葉！先對熄滅的碼頭燈柱施放「引光術」（2/E）！', 4);
       else if (!b.shieldHintShown) { b.shieldHintShown = true; setBattleBanner('莉亞｜盾面太冷會彈開星葉！先按「引光術」（2/E 或點右下金燈）照暖破盾！', 4.5); }
      } else {
-      const dmg = e.stun > 0 ? 2 : 1;
-      damageEnemy(b, e, dmg, e.stun > 0 ? '#ffe988' : '#a8ffbf', e.stun > 0 ? '破防 -2!' : '-1');
+      const base = s.power ? 2 : 1;
+      const dmg = e.stun > 0 ? base + 1 : base;
+      const col = e.stun > 0 || s.power ? '#ffe988' : '#a8ffbf';
+      const lbl = e.stun > 0 ? `破防 -${dmg}!` : (s.power ? `★星葉 -${dmg}!` : `-${dmg}`);
+      damageEnemy(b, e, dmg, col, lbl);
      }
      break;
     }
@@ -2171,6 +2200,33 @@
    if (hz.t >= hz.dur + 0.16) b.hazards.splice(i, 1);
   }
 
+  // Collectible pickups (magnetic pull when player approaches)
+  for (let i = b.pickups.length - 1; i >= 0; i--) {
+   const pk = b.pickups[i];
+   pk.t += dt;
+   const d = dist(pk.x, pk.y, b.x, b.y);
+   if (d < 56) {
+    const pull = 180 * dt;
+    pk.x += ((b.x - pk.x) / Math.max(1, d)) * pull;
+    pk.y += ((b.y - pk.y) / Math.max(1, d)) * pull;
+   }
+   if (d < 20) {
+    if (pk.kind === 'hp') {
+     b.hp = Math.min(b.maxHp, b.hp + 1);
+     addBattlePop(b.x, b.y - 42, '🍊 +1 ♥', '#ffbe70');
+     spawnBurst(b.x, b.y - 18, '#ffbe70', 10);
+    } else {
+     b.mp = Math.min(b.maxMp, b.mp + 3);
+     addBattlePop(b.x, b.y - 42, '✦ 魔力 +3', '#8ce8ff');
+     spawnBurst(b.x, b.y - 18, '#8ce8ff', 10);
+    }
+    SFX.win ? SFX.click() : null;
+    b.pickups.splice(i, 1);
+   } else if (pk.t >= pk.dur) {
+    b.pickups.splice(i, 1);
+   }
+  }
+
   for (let i = b.beams.length - 1; i >= 0; i--) { b.beams[i].t += dt; if (b.beams[i].t >= b.beams[i].dur) b.beams.splice(i, 1); }
   for (let i = b.afterimages.length - 1; i >= 0; i--) { b.afterimages[i].t += dt; if (b.afterimages[i].t >= b.afterimages[i].dur) b.afterimages.splice(i, 1); }
   for (let i = b.pops.length - 1; i >= 0; i--) { b.pops[i].t += dt; if (b.pops[i].t >= b.pops[i].dur) b.pops.splice(i, 1); }
@@ -2189,6 +2245,15 @@
    $('battleProg').textContent = b.bossBarrier ? `點亮碼頭燈 ${litCnt}/2` : `階段 ${b.bossPhase}/3`;
   } else {
    $('battleProg').textContent = `波次 ${b.wave}/${b.maxWaves} · 剩 ${b.enemies.filter(e => e.hp > 0).length}`;
+  }
+  const comboEl = $('battleCombo');
+  if (comboEl) {
+   if ((b.combo || 0) >= 2) {
+    comboEl.hidden = false;
+    comboEl.textContent = b.combo >= 4 ? `★ 星光連擊 ×${b.combo}` : `連擊 ×${b.combo}`;
+   } else {
+    comboEl.hidden = true;
+   }
   }
   const setBtn = (id, key, cd) => {
    const el = $(id);
@@ -2781,13 +2846,69 @@
   ];
   for (const e of b.enemies) if (e.hp > 0) drawables.push({ y: e.y, fn: () => drawEnemy(e) });
   drawables.sort((a, c) => a.y - c.y);
+  // Collectible pickups (glowing bobbing orange coin / star candy)
+  for (const pk of b.pickups || []) {
+   const bob = Math.sin(state.time * 6 + pk.x) * 3;
+   const col = pk.kind === 'hp' ? '#ffae42' : '#7ae8ff';
+   softPool(pk.x, pk.y - 8 + bob, 14, 10, col, 0.42);
+   shadow(pk.x, pk.y + 2, 6, 3);
+   if (pk.kind === 'hp') {
+    box(round(pk.x - 4), round(pk.y - 12 + bob), 8, 8, '#ff9a2e');
+    box(round(pk.x - 2), round(pk.y - 10 + bob), 4, 4, '#ffe194');
+    box(round(pk.x - 1), round(pk.y - 14 + bob), 2, 2, '#62d478');
+   } else {
+    pixelStar(round(pk.x), round(pk.y - 8 + bob), 4, '#8cf0ff');
+    pixelStar(round(pk.x), round(pk.y - 8 + bob), 2, '#fff');
+   }
+  }
+
   for (const d of drawables) d.fn();
+
+  // Golden target reticle under hovered enemy for crisp click feedback
+  if (b.hoveredEnemy && b.hoveredEnemy.hp > 0) {
+   const he = b.hoveredEnemy;
+   ctx.save();
+   ctx.strokeStyle = '#ffe68c';
+   ctx.lineWidth = 2;
+   ctx.setLineDash([4, 3]);
+   ctx.beginPath();
+   ctx.ellipse(round(he.x), round(he.y + 2), he.r + 6, (he.r + 6) * 0.4, state.time * 2.5, 0, PI * 2);
+   ctx.stroke();
+   ctx.restore();
+  }
+
+  // Pulsing in-world "按 E 引光！" callouts over shielded enemies & unlit pier lamps
+  const pulseY = Math.sin(state.time * 5.5) * 2.5;
+  ctx.save();
+  ctx.font = 'bold 10px "Noto Sans TC",system-ui,sans-serif';
+  ctx.textAlign = 'center';
+  for (const en of b.enemies) {
+   if (en.hp > 0 && en.shield && !b.bossBarrier) {
+    const cx = round(en.x), cy = round(en.y - (en.boss ? 78 : 66) + pulseY);
+    box(cx - 29, cy - 10, 58, 14, 'rgba(9,18,38,0.9)');
+    ctx.strokeStyle = '#ffe082'; ctx.lineWidth = 1; ctx.strokeRect(cx - 29, cy - 10, 58, 14);
+    ctx.fillStyle = '#ffe896'; ctx.fillText('按 E 引光!', cx, cy);
+   }
+  }
+  for (const lp of b.lamps || []) {
+   if (!lp.lit) {
+    const cx = round(lp.x), cy = round(lp.y - 52 + pulseY);
+    box(cx - 32, cy - 10, 64, 14, 'rgba(9,18,38,0.92)');
+    ctx.strokeStyle = '#80e8ff'; ctx.lineWidth = 1; ctx.strokeRect(cx - 32, cy - 10, 64, 14);
+    ctx.fillStyle = '#aef4ff'; ctx.fillText('點此/E 引光', cx, cy);
+   }
+  }
+  ctx.restore();
 
   for (const s of b.shots) {
    ctx.save(); ctx.translate(round(s.x), round(s.y)); ctx.rotate(s.rot);
-   box(-5, -2, 10, 4, '#5ee8a0'); box(-2, -5, 4, 10, '#ffe994'); box(-1, -1, 2, 2, '#fff');
+   if (s.power) {
+    box(-7, -3, 14, 6, '#ffbe42'); box(-3, -7, 6, 14, '#fff29c'); box(-2, -2, 4, 4, '#fff');
+   } else {
+    box(-5, -2, 10, 4, '#5ee8a0'); box(-2, -5, 4, 10, '#ffe994'); box(-1, -1, 2, 2, '#fff');
+   }
    ctx.restore();
-   softPool(s.x, s.y, 13, 13, '#8dffbf', 0.25);
+   softPool(s.x, s.y, s.power ? 20 : 13, s.power ? 20 : 13, s.power ? '#ffd970' : '#8dffbf', s.power ? 0.42 : 0.25);
   }
   for (const bm of b.beams) {
    const a = Math.max(0, 1 - bm.t / bm.dur);
@@ -3170,19 +3291,28 @@
   }
   if (!save.hold && !state.sitting && dist(x, y + 8, state.cat.x, state.cat.y) < 20) return 'bes';
   const hits = visibleHotspots().filter(hs => {
-   const rx = hs.kind === 'bench' ? 38 : hs.kind === 'trigger' ? 38 : 28;
-   const h = hs.kind === 'bench' ? 38 : (hs.h || 50);
+   const isPortal = hs.kind === 'portal';
+   const rx = isPortal ? 42 : hs.kind === 'bench' ? 38 : hs.kind === 'trigger' ? 38 : 28;
+   const h = isPortal ? 62 : hs.kind === 'bench' ? 38 : (hs.h || 50);
    return Math.abs(hs.x - x) <= rx && y <= hs.y + 14 && y >= hs.y - h - 12;
   }).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
   return hits[0] || null;
  }
 
  canvas.addEventListener('pointermove', e => {
+  const pos = canvasPos(e);
+  if (state.mode === 'battle' && state.battle && !state.battle.done) {
+   const b = state.battle;
+   const target = b.enemies.find(en => en.hp > 0 && dist(pos.x, pos.y, en.x, en.y - 22) < en.r + 34) || null;
+   b.hoveredEnemy = target;
+   const overLamp = b.lamps.some(lp => !lp.lit && dist(pos.x, pos.y, lp.x, lp.y - 26) < 44);
+   canvas.style.cursor = (target || overLamp) ? 'crosshair' : 'default';
+   return;
+  }
   if (state.mode !== 'explore') {
    if (state.hoveredId) { state.hoveredId = null; canvas.style.cursor = 'default'; }
    return;
   }
-  const pos = canvasPos(e);
   const hit = hitTestExplore(pos.x, pos.y);
   const id = hit === 'bes' ? 'bes' : (hit ? hit.id : null);
   if (id !== state.hoveredId) {
@@ -3227,13 +3357,13 @@
    if (b.selectedSkill === 'blink') return castBlink(pos.x, pos.y);
    if (b.selectedSkill === 'ray') return castRay(pos.x, pos.y);
 
-   // Click unlit pier lamp -> auto cast 引光術
+   // Click unlit pier lamp -> auto cast 引光術 (generous 44px radius!)
    for (const lp of b.lamps) {
-    if (!lp.lit && dist(pos.x, pos.y, lp.x, lp.y - 26) < 34) return castRay(lp.x, lp.y);
+    if (!lp.lit && dist(pos.x, pos.y, lp.x, lp.y - 26) < 44) return castRay(lp.x, lp.y);
    }
-   // Click enemy -> 星葉微擊
+   // Click enemy -> 星葉微擊 (generous r + 34px radius!)
    for (const en of b.enemies) {
-    if (en.hp > 0 && dist(pos.x, pos.y, en.x, en.y - 22) < en.r + 18) return castLeaf(en.x, en.y - 18);
+    if (en.hp > 0 && dist(pos.x, pos.y, en.x, en.y - 22) < en.r + 34) return castLeaf(en.x, en.y - 18);
    }
    // Double-click / Double-tap walkable floor -> 星步瞬移! (ported from 04_遊戲!)
    const now = performance.now();

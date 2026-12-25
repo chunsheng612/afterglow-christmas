@@ -315,6 +315,13 @@ p{margin:.42em 0}
 #battleTop .hearts{color:#ff8496;letter-spacing:.06em;text-shadow:0 1px 3px #14050a}
 #battleTop .mp{color:#8ce8ff;font-weight:700}
 #battleTop .prog{color:#fff0c4;font-size:.88em}
+#battleCombo{
+ color:#2b190d;font-weight:800;font-size:.76em;
+ background:linear-gradient(135deg,#ffe896,#ffad42);
+ padding:.06em .52em;border-radius:99px;box-shadow:0 0 10px #ffd26088;
+ animation:wheelPop .18s ease both
+}
+#battleCombo[hidden]{display:none}
 #battlePause{position:absolute;right:1.5%;top:2.2%;pointer-events:auto}
 #battleBanner{
  position:absolute;top:14.2%;left:50%;translate:-50% 0;
@@ -498,6 +505,7 @@ p{margin:.42em 0}
    <span class="hearts" id="battleHp">♥♥♥♥♥</span>
    <span class="mp" id="battleMp">✦ 10</span>
    <span class="prog" id="battleProg">波次 1/2</span>
+   <span id="battleCombo" hidden>連擊 ×2</span>
   </div>
   <button id="battlePause" class="smallBtn">暫停</button>
   <div id="bossBarWrap" hidden>
@@ -535,7 +543,7 @@ p{margin:.42em 0}
 </div>
 <div id="rotate">建議將手機橫放，享受完整星穹冬夜視野 ✦</div>
 
-<script src="story.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="story.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>
