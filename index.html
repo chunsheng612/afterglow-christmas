@@ -168,6 +168,44 @@ p{margin:.42em 0}
 .lampDot{width:.74em;height:.74em;border-radius:50%;background:#263759;border:1px solid #7f95b5;transition:all .3s ease}
 .lampDot.lit{background:#ffd772;border-color:#fff5cc;box-shadow:0 0 8px #ffcf66}
 
+/* Contextual "可以這樣做" guidance pill + bottom-right wheel helper labels */
+#canDoBar{
+ left:1.5%;bottom:8.6%;max-width:50%;
+ background:linear-gradient(90deg,#0c1730e8,#122244d9);
+ border:1px solid #d4a65a66;border-left:3px solid #ffd57a;
+ border-radius:8px;padding:.22em .68em;font-size:.73em;color:#e9f1fa;
+ box-shadow:0 4px 12px #030712aa;pointer-events:auto;cursor:pointer;
+ transition:opacity .2s,border-color .15s
+}
+#canDoBar:hover{border-color:#ffe49d}
+#canDoBar b{color:#ffe292;margin-right:.35em}
+#wheelHints{
+ right:14.4%;bottom:2.6%;display:flex;flex-direction:column;gap:.24em;align-items:flex-end;
+ pointer-events:none
+}
+.whChip{
+ background:#0b1428e6;border:1px solid #d4a65a77;border-radius:99px;
+ padding:.12em .6em;font-size:.66em;color:#f5e8c8;white-space:nowrap;
+ box-shadow:0 3px 8px #030712aa;pointer-events:auto;cursor:pointer;
+ transition:transform .12s,border-color .15s,background .15s
+}
+.whChip:hover{border-color:#ffe39d;background:#17284df2;transform:translateX(-2px)}
+.whChip em{color:#ffe08c;font-weight:700;margin-right:.24em}
+.whChip.hi{border-color:#7ce4ff;color:#fff;box-shadow:0 0 12px #5ccaffaa}
+
+/* Interactive 3-Button Spotlight Tour Overlay */
+.tourCard{
+ position:absolute;right:11.5%;bottom:16%;width:min(36%,22em);z-index:25;
+ pointer-events:auto;animation:wheelPop .25s ease both
+}
+.tourCard h3{color:#ffe299;margin-bottom:.25em;font-size:1.02em}
+.tourCard p{font-size:.86em;line-height:1.55;color:#eef4fb;margin:.25em 0 .6em}
+.tourStepDots{display:flex;gap:.32em;align-items:center;margin-bottom:.4em}
+.tourDot{width:.52em;height:.52em;border-radius:50%;background:#324870}
+.tourDot.on{background:#ffd772;box-shadow:0 0 6px #ffcf66}
+#wheel .slice.spotlit path{fill:url(#wheelGradHover);stroke:#8cf0ff;stroke-width:3.2}
+#wheel .slice.spotlit{filter:drop-shadow(0 0 14px #7ae8ffdd)}
+
 /* Compact 3-segment circular action wheel (bottom-right, pure icons) */
 #wheel{
  right:1.7%;bottom:2.4%;width:7.8em;height:7.8em;
@@ -436,7 +474,8 @@ p{margin:.42em 0}
  #rotate{display:block;text-align:center;color:#c4d5df;font-size:13px;margin-top:8px}
  .codexGrid,.grid,.skillGrid,.affGrid{grid-template-columns:1fr}
  .intro{width:86%;margin-left:7%}
- #battleControlsHint{display:none}
+ #battleControlsHint,#wheelHints{display:none}
+ #canDoBar{max-width:62%;font-size:10px}
  #besWheelWrap{width:84vw;max-width:340px}
 }
 </style>
@@ -489,7 +528,7 @@ p{margin:.42em 0}
 </div>
 <div id="rotate">建議將手機橫放，享受完整星穹冬夜視野 ✦</div>
 
-<script src="story.js?v=4"></script>
-<script src="game.js?v=4"></script>
+<script src="story.js?v=5"></script>
+<script src="game.js?v=5"></script>
 </body>
 </html>

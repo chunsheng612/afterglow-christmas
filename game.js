@@ -34,7 +34,12 @@
   'sp_imp_run', 'sp_armor_shield_walk', 'sp_armor_shield_dash', 'sp_armor_lance_walk', 'sp_armor_lance_attack',
   'sp_armor_warden_walk', 'sp_armor_warden_attack', 'sp_clock_bird',
   'fx_spell_burst', 'fx_floating_candles', 'fx_wisp', 'fx_rune_circle', 'fx_crystal_aura',
-  'prop_bench', 'prop_lantern_warm', 'prop_soup_bowl', 'prop_lamp',
+  'sp_candle_flicker', 'sp_lantern_sway', 'sp_firefly_glow',
+  'prop_bench', 'prop_lantern_warm', 'prop_soup_bowl', 'prop_lamp', 'prop_white_lamp',
+  'prop_ledger_pair', 'prop_paper_letter', 'prop_blue_pencil', 'prop_rug_red',
+  'prop_twig_branch', 'prop_camera_retro', 'prop_toast_plate', 'prop_banquet',
+  'prop_crate_pastry', 'prop_desk', 'prop_scroll_map',
+  'xmas_stockings', 'xmas_tree_lit', 'xmas_wreath', 'xmas_imp_action',
   'ui_icon_cast', 'ui_icon_bag', 'ui_icon_bes', 'skill_leaf', 'skill_blink', 'skill_ray', 'skill_guide',
   'item_twig', 'item_prismPin', 'item_wrap', 'item_boatFlag', 'item_charm', 'item_cookie', 'item_light'
  ];
@@ -184,6 +189,7 @@
   actorWalks: [],   // [{ id, tx, ty, spd }] live walks during dialogue!
   stageProps: [],   // [{ type, x, y, face, shield, walk }] cutscene enemy previews!
   showSockAtFeet: false,
+  tourStep: -1,     // -1 = off, 0..2 = 3-button bottom-right wheel spotlight tour!
   player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, dir: 'SE', back: false, walk: 0, castT: 0 },
   cat: { x: 102, y: 298, tx: 102, ty: 298, face: 1, dir: 'SE', back: false, walk: 0 },
   sitting: null,   // { x, y } when sitting on a bench
@@ -574,7 +580,112 @@
     </div>
    </div>
   `;
-  $('startWalkBtn').onclick = () => { SFX.click(); resumeExplore(); };
+  $('startWalkBtn').onclick = () => {
+   SFX.click();
+   if (!save.flags.seenWheelTour) {
+    save.flags.seenWheelTour = true;
+    persist();
+    startWheelTour();
+   } else {
+    resumeExplore();
+   }
+  };
+ }
+
+ // ---- Interactive 3-Button Spotlight Tour for Bottom-Right Action Wheel ----
+ const WHEEL_TOUR_STEPS = [
+  {
+   slice: 'whCast', chip: 'chipCast',
+   title: '① 法杖（按 M）：星光指引',
+   text: '不知道接下來可以去哪裡或點什麼嗎？點右下羅盤左上的「法杖」或按 M，場景會亮出可互動藍光，還會飛出一道金色靈火替你帶路！'
+  },
+  {
+   slice: 'whBag', chip: 'chipBag',
+   title: '② 背包（按 J）：起源手札與紀念品',
+   text: '點右上「背包」或按 J，可以隨時翻閱收集到的聖誕老人起源故事、查看技能，還能點開撿到的紀念品「讓 Bes 聞一聞」！'
+  },
+  {
+   slice: 'whBes', chip: 'chipBes',
+   title: '③ 貓咪（按 B）：陪 Bes 互動',
+   text: '點下方「Bes」或按 B，可以打開專屬輪盤：摸摸牠聽呼嚕聲、把牠抱進懷裡躲雪走路、陪牠席地小憩，或讓自己想想下一步！'
+  }
+ ];
+
+ function startWheelTour() {
+  resumeExplore();
+  state.tourStep = 0;
+  renderWheelTour();
+ }
+
+ function renderWheelTour() {
+  // Clear previous highlights
+  document.querySelectorAll('#wheel .slice.spotlit, .whChip.hi').forEach(el => el.classList.remove('spotlit', 'hi'));
+  if (state.tourStep < 0 || state.tourStep >= WHEEL_TOUR_STEPS.length) {
+   state.tourStep = -1;
+   closeModal();
+   state.mode = 'explore';
+   hudEl.hidden = false;
+   labelsEl.hidden = false;
+   renderHud();
+   return;
+  }
+  const st = WHEEL_TOUR_STEPS[state.tourStep];
+  state.mode = 'explore';
+  hudEl.hidden = false;
+  labelsEl.hidden = false;
+  renderHud();
+  const slEl = $(st.slice);
+  const chEl = $(st.chip);
+  if (slEl) slEl.classList.add('spotlit');
+  if (chEl) chEl.classList.add('hi');
+
+  modalEl.className = '';
+  modalEl.style.background = 'rgba(5,9,22,0.28)';
+  modalEl.innerHTML = `
+   <div class="box tourCard">
+    <div class="tourStepDots">
+     ${WHEEL_TOUR_STEPS.map((_, i) => `<span class="tourDot${i === state.tourStep ? ' on' : ''}"></span>`).join('')}
+     <small style="margin-left:.35em">右下角按鈕說明 (${state.tourStep + 1}/3)</small>
+    </div>
+    <h3>${st.title}</h3>
+    <p>${st.text}</p>
+    <div class="menuRow" style="justify-content:space-between;margin-top:.35em">
+     <button class="smallBtn" id="tourSkip">略過說明</button>
+     <button class="main smallBtn" id="tourNext">${state.tourStep === 2 ? '開始探索！' : '下一個按鈕 ›'}</button>
+    </div>
+   </div>
+  `;
+  $('tourSkip').onclick = () => { SFX.click(); modalEl.style.background = ''; state.tourStep = -1; renderWheelTour(); };
+  $('tourNext').onclick = () => {
+   SFX.click();
+   if (state.tourStep >= 2) { modalEl.style.background = ''; state.tourStep = -1; renderWheelTour(); }
+   else { state.tourStep++; renderWheelTour(); }
+  };
+ }
+
+ function currentCanDoHint() {
+  const sc = currentScene();
+  if (state.sitting) return '點下方「起身離開長椅」或點地面即可起身；坐一下看看同伴會不會走過來陪聊！';
+  if (state.floorSit) return '正在席地陪 Bes 休息，看看牠自主散步與打盹；點地面或按移動鍵就能起身。';
+  if (sc.id === 'courtyard') {
+   if (!save.flags.seenWreath) return '點拱門花環看起源紙條、點雪邊長椅坐下歇息，或點右下「法杖 M」用星光找路！';
+   if (!save.flags.talkedRon) return '和洛恩、伊諾聊聊冬至常青樹的故事，也可以點右下「貓咪 B」抱起 Bes 躲雪！';
+   if (!save.lamps[0]) return '靠近發亮的「中庭冷杉樹」掛上最後一束常青枝，準備奪回第一頁書頁！';
+   return '第一盞燈亮了！往右側「前往星光大廳 →」推進下一幕，或按 J 翻閱起源手札。';
+  }
+  if (sc.id === 'hall') {
+   if (!save.flags.seenAlmanac) return '先點紅桌上的「舊曆書抄本」與莉亞核對日期，也可以聽伊諾的琴盒彈《平安夜》！';
+   if (!save.lamps[1]) return '靠近中央「星辰儀底座」替它引光解凍（戰鬥中記得用「引光術 2/E」破寒霧盾！）。';
+   return '第二盞燈亮了！往右側「前往暖爐廚房 →」找柚婆聽聖誕老人聖尼古拉的故事。';
+  }
+  if (sc.id === 'kitchen') {
+   if (!save.flags.seenStocking) return '點壁爐上方的「壁爐毛線襪」看聖尼古拉插畫，再和柚婆聊聊這份冬夜點心！';
+   if (!save.lamps[2]) return '點左邊書桌上的「冬夜祝福字條」，寫一句心意塞進毛線襪並補滿魔力！';
+   return '暖身完畢！往右側「前往極光碼頭 →」迎接最後一盞守冬燈的約定。';
+  }
+  if (!save.flags.talkedPier) return '和碼頭上的同伴確認狀況，或先坐「碼頭長椅」吹吹風、聽洛恩聊聊湖岸燈火。';
+  if (!save.lamps[3]) return '點右前方「結霜的守冬燈柱」展開最終戰（半血燈滅時用「引光術 2/E」重燃雙燈！）。';
+  return '四盞燈都亮了！點碼頭上的復古相機「✦ 與大家留下冬夜紀念」合影收尾吧！';
  }
 
  function say(lines, onDone = null, choices = null) {
@@ -722,6 +833,14 @@
     <span>冬夜燈火</span>
     ${save.lamps.map(l => `<i class="lampDot${l ? ' lit' : ''}"></i>`).join('')}
    </div>
+   <div id="canDoBar" title="點一下施展星光指引 (M)">
+    <b>可以這樣做</b><span>${escapeHtml(currentCanDoHint())}</span>
+   </div>
+   <div id="wheelHints" aria-hidden="true">
+    <div class="whChip" id="chipCast"><em>M</em>法杖 · 星光找路</div>
+    <div class="whChip" id="chipBag"><em>J</em>背包 · 起源手札</div>
+    <div class="whChip" id="chipBes"><em>B</em>貓咪 · 抱起 / 陪 Bes</div>
+   </div>
    <div id="wheel" aria-label="快捷羅盤">
     <svg viewBox="0 0 120 120">
      <defs>
@@ -754,6 +873,10 @@
 
   $('status').onclick = castStarlight;
   $('dayGoal').onclick = castStarlight;
+  $('canDoBar').onclick = castStarlight;
+  $('chipCast').onclick = castStarlight;
+  $('chipBag').onclick = () => { ensureAudio(); SFX.click(); openJournal('codex'); };
+  $('chipBes').onclick = () => { ensureAudio(); SFX.click(); openBesWheel(); };
   $('menuBtn').onclick = () => { ensureAudio(); SFX.click(); openMenu(); };
   $('lampTracker').onclick = () => { ensureAudio(); SFX.click(); openJournal('codex'); };
   $('whCast').onclick = castStarlight;
@@ -1678,6 +1801,12 @@
  function damageEnemy(b, e, dmg, col = '#a9ffbf', label = null) {
   e.hp = Math.max(0, e.hp - dmg);
   e.hitFlash = 0.22;
+  // Physical knockback impulse for small enemies so hits feel punchy!
+  if (e.type === 'imp' || e.type === 'bird') {
+   const kDir = e.x >= b.x ? 1 : -1;
+   e.x = clamp(e.x + kDir * 16, 120, 588);
+   e.hopV = 72;
+  }
   spawnBurst(e.x, e.y - 18, col, 9);
   addBattlePop(e.x, e.y - 38, label || ('-' + dmg), col);
   SFX.hit();
@@ -1859,15 +1988,47 @@
    if (e.stun > 0) { e.stun = Math.max(0, e.stun - dt); continue; }
 
    if (e.type === 'imp') {
-    const targetX = clamp(e.homeX + Math.sin(b.t * 1.4 + e.homeY) * 58, 220, 585);
-    const targetY = clamp(e.homeY + Math.cos(b.t * 1.8 + e.homeX) * 26, 250, 326);
-    e.x += (targetX - e.x) * dt * 1.8 * spdMul;
-    e.y += (targetY - e.y) * dt * 1.8 * spdMul;
-    e.face = b.x >= e.x ? 1 : -1;
-    e.atkCd -= dt;
-    if (e.atkCd <= 0) {
-     e.atkCd = (2.1 + Math.random() * 0.9) / spdMul;
-     b.hazards.push({ kind: 'snowball', sx: e.x, sy: e.y - 20, x: clamp(b.x + (Math.random() - 0.5) * 32, 60, 580), y: clamp(b.y + (Math.random() - 0.5) * 18, 252, 330), r: 28, t: 0, dur: 1.05 / spdMul, triggered: false });
+    // Grounded, bouncy running + crouching wind-up + throwing state machine (zero floating!)
+    e.hopZ = e.hopZ || 0;
+    e.hopV = e.hopV || 0;
+    if (e.hopZ > 0 || e.hopV > 0) {
+     e.hopZ = Math.max(0, e.hopZ + e.hopV * dt);
+     e.hopV -= 360 * dt;
+     if (e.hopZ === 0) e.hopV = 0;
+    }
+    if (e.windup > 0) {
+     // Crouch & hold snowball overhead before hurling!
+     e.windup -= dt;
+     e.face = b.x >= e.x ? 1 : -1;
+     if (e.windup <= 0) {
+      e.hopV = 95; // Spring upward on throw!
+      e.throwT = 0.28;
+      e.wpX = clamp(250 + Math.random() * 310, 230, 575);
+      e.wpY = clamp(256 + Math.random() * 68, 254, 326);
+      b.hazards.push({ kind: 'snowball', sx: e.x, sy: e.y - 26, x: clamp(b.x + (Math.random() - 0.5) * 30, 60, 580), y: clamp(b.y + (Math.random() - 0.5) * 16, 252, 330), r: 28, t: 0, dur: 1.05 / spdMul, triggered: false });
+      SFX.click();
+     }
+    } else {
+     e.throwT = Math.max(0, (e.throwT || 0) - dt);
+     if (!e.wpX || dist(e.x, e.y, e.wpX, e.wpY) < 12) {
+      e.wpX = clamp(240 + Math.random() * 320, 230, 575);
+      e.wpY = clamp(254 + Math.random() * 70, 252, 326);
+     }
+     const dx = e.wpX - e.x, dy = e.wpY - e.y, d = Math.max(1, Math.hypot(dx, dy));
+     const runSpd = 92 * spdMul;
+     e.x = clamp(e.x + (dx / d) * runSpd * dt, 180, 585);
+     e.y = clamp(e.y + (dy / d) * (runSpd * 0.65) * dt, 250, 328);
+     e.face = Math.abs(dx) > 4 ? (dx >= 0 ? 1 : -1) : (b.x >= e.x ? 1 : -1);
+     e.walk += dt * 7.5; // Fast energetic running stride!
+     // Footstep snow dust puffs when hitting the ground!
+     if (e.hopZ === 0 && Math.random() < dt * 8) {
+      state.particles.push({ x: e.x - e.face * 6, y: e.y - 1, vx: -e.face * (14 + Math.random() * 14), vy: -14 - Math.random() * 10, col: '#e8f5ff', r: 2, t: 0, dur: 0.28 });
+     }
+     e.atkCd -= dt;
+     if (e.atkCd <= 0) {
+      e.atkCd = (2.1 + Math.random() * 0.85) / spdMul;
+      e.windup = 0.45 / spdMul;
+     }
     }
    } else if (e.type === 'shield' || e.type === 'lance') {
     if (e.shieldRegen > 0) {
@@ -1985,7 +2146,7 @@
     <div class="hr"></div>
     <div class="menuRow" style="justify-content:center">
      <button class="main" id="mnResume">${inBattle ? '繼續戰鬥' : '繼續探索'}</button>
-     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : `<button id="mnBag">打開我的背包 (J)</button><button id="mnReplayIntro">重看開場劇情</button>`}
+     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : `<button id="mnBag">打開我的背包 (J)</button><button id="mnReplayIntro">重看開場劇情</button><button id="mnWheelTour">右下按鈕引導</button>`}
      <button id="mnEasy">${save.easyMode ? '輕鬆模式：開 ♥×8' : '輕鬆模式：關 ♥×5'}</button>
      <button id="mnTags">${save.tags ? '僅移過顯示名稱' : '顯示所有物件名稱'}</button>
      <button id="mnMute">${muted ? '♫ 音樂關閉' : '♫ 音樂開啟'}</button>
@@ -2020,6 +2181,7 @@
   if ($('mnRetryBattle')) $('mnRetryBattle').onclick = () => { SFX.click(); startBattle(state.battle.kind); };
   if ($('mnBag')) $('mnBag').onclick = () => { SFX.click(); openJournal('codex'); };
   if ($('mnReplayIntro')) $('mnReplayIntro').onclick = () => { SFX.click(); enterScene(0, false); startOpeningCutscene(); };
+  if ($('mnWheelTour')) $('mnWheelTour').onclick = () => { SFX.click(); startWheelTour(); };
   $('mnEasy').onclick = () => {
    SFX.click(); save.easyMode = !save.easyMode; persist();
    if (state.battle) { state.battle.maxHp = save.easyMode ? 8 : 5; state.battle.hp = Math.min(state.battle.maxHp, state.battle.hp + (save.easyMode ? 3 : 0)); }
@@ -2173,6 +2335,28 @@
   ctx.restore();
  }
 
+ function drawPropSprite(key, x, y, w, h, shadowRx = 0, hover = false) {
+  const im = imgs[key];
+  if (!im || !im.naturalWidth) return false;
+  if (shadowRx > 0) shadow(x, y + 1, shadowRx, Math.max(3, shadowRx * 0.22));
+  if (hover) softPool(x, y - h * 0.45, Math.max(22, w * 0.65), Math.max(18, h * 0.55), '#64d2ff', 0.34);
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(im, round(x - w / 2), round(y - h), round(w), round(h));
+  ctx.restore();
+  return true;
+ }
+
+ function drawAnimStrip(key, frames, x, y, w, h, fps = 5) {
+  const im = imgs[key];
+  if (!im || !im.naturalWidth) return false;
+  const fw = im.naturalWidth / frames, fh = im.naturalHeight;
+  const fi = Math.floor(state.time * fps) % frames;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(im, fi * fw, 0, fw, fh, round(x - w / 2), round(y - h), round(w), round(h));
+  ctx.restore();
+  return true;
+ }
+
  function drawSceneBackground() {
   const sc = currentScene();
   ctx.imageSmoothingEnabled = false;
@@ -2191,24 +2375,38 @@
   const t = state.time;
   if (sc.id === 'courtyard') {
    softPool(565, 195, 76, 68, '#ffbe58', 0.16 + Math.sin(t * 3) * 0.02);
+   // Local-AI pixel Christmas wreath on the stone archway + swaying warm lantern!
+   drawPropSprite('xmas_wreath', 530, 212, 34, 34, 0, state.hoveredId === 'wreath');
+   drawAnimStrip('sp_lantern_sway', 4, 492, 238, 22, 22, 4);
+   softPool(492, 226, 22, 22, '#ffcb62', 0.2);
+   // Local-AI snow-dusted Christmas fir tree + teal gift box + evergreen bundle!
+   drawPropSprite('xmas_tree_lit', 454, 268, 62, 92, 22, state.hoveredId === 'tree');
+   drawPropSprite('prop_crate_pastry', 482, 268, 22, 22, 9, false);
+   drawPropSprite('prop_twig_branch', 424, 270, 22, 22, 8, false);
    if (save.lamps[0]) {
-    const lights = [[454, 180], [442, 200], [464, 204], [435, 222], [456, 226], [472, 222], [510, 196], [498, 214], [520, 216]];
+    const lights = [[454, 198], [442, 216], [464, 222], [435, 240], [456, 244], [472, 238]];
     for (let i = 0; i < lights.length; i++) {
      const [lx, ly] = lights[i], pulse = 0.65 + 0.35 * Math.sin(t * 4.2 + i * 1.1);
-     softPool(lx, ly, 15, 15, i % 2 ? '#ffe07a' : '#ff9860', 0.22 * pulse);
+     softPool(lx, ly, 16, 16, i % 2 ? '#ffe07a' : '#ff9860', 0.24 * pulse);
      pixelStar(lx, ly, i === 0 ? 3 : 2, i % 2 ? '#fff4be' : '#ffd57a');
     }
-    pixelStar(454, 166, 4, '#fff4b8');
-    softPool(454, 166, 28, 28, '#ffe07a', 0.24);
+    pixelStar(454, 180, 4, '#fff4b8');
+    softPool(454, 180, 30, 30, '#ffe07a', 0.26);
    }
   } else if (sc.id === 'hall') {
    const p = Math.sin(t * 6.5) * 0.03;
    softPool(42, 225, 62, 48, '#ff9c42', 0.24 + p);
    softPool(598, 225, 62, 48, '#ff9c42', 0.24 - p);
-   for (let i = 0; i < 10; i++) {
-    const cx = 110 + i * 48, cy = 62 + Math.sin(t * 1.8 + i) * 6 + (i % 2) * 14;
-    pixelStar(cx, cy, 1, '#ffeaad');
-    softPool(cx, cy, 12, 12, '#ffd06e', 0.13);
+   // Cozy crimson starlight rug in front of the left fireplace for Bes!
+   drawPropSprite('prop_rug_red', 86, 286, 54, 34, 0, false);
+   // Ornate desk + antique almanac book stack next to Lia!
+   drawPropSprite('prop_desk', 208, 270, 62, 42, 24, state.hoveredId === 'almanac');
+   drawPropSprite('prop_ledger_pair', 208, 250, 26, 26, 0, false);
+   // Animated 4-frame flickering floating candles!
+   for (let i = 0; i < 8; i++) {
+    const cx = 116 + i * 58, cy = 78 + Math.sin(t * 1.8 + i) * 5 + (i % 2) * 14;
+    drawAnimStrip('sp_candle_flicker', 4, cx, cy, 18, 18, 6);
+    softPool(cx, cy - 10, 14, 14, '#ffd06e', 0.16);
    }
    if (save.lamps[1]) {
     softPool(320, 126, 95, 95, '#ffe58c', 0.26 + Math.sin(t * 2.5) * 0.04);
@@ -2218,7 +2416,22 @@
   } else if (sc.id === 'kitchen') {
    const p = Math.sin(t * 5.8) * 0.03;
    softPool(320, 210, 92, 66, '#ff9f46', 0.25 + p);
-   drawPixelStockings(296, 108);
+   // Cozy crimson rug for Bes by the warm hearth stone!
+   drawPropSprite('prop_rug_red', 320, 290, 56, 36, 0, false);
+   // Local-AI knitted Christmas stockings hanging on the stone fireplace mantel!
+   if (!drawPropSprite('xmas_stockings', 320, 146, 68, 46, 0, state.hoveredId === 'stocking')) {
+    drawPixelStockings(296, 108);
+   }
+   if (save.lamps[2]) {
+    softPool(320, 122, 36, 24, '#ffe07a', 0.24);
+    pixelStar(320, 114, 2, '#fff5be');
+   }
+   // Writing desk + Christmas card + pencil + steaming soup & buttered toast!
+   drawPropSprite('prop_desk', 172, 294, 58, 38, 22, state.hoveredId === 'cardTable');
+   drawPropSprite('prop_paper_letter', 166, 272, 18, 14, 0, false);
+   drawPropSprite('prop_blue_pencil', 184, 276, 18, 18, 0, false);
+   drawPropSprite('prop_soup_bowl', 274, 274, 22, 22, 8, false);
+   drawPropSprite('prop_toast_plate', 416, 286, 22, 22, 8, false);
    for (let i = 0; i < 6; i++) {
     const sy = 198 - ((t * 14 + i * 9) % 34), sx = 320 + Math.sin(t * 2 + i) * 7;
     box(sx, sy, 3, 3, 'rgba(255,244,220,0.22)');
@@ -2227,10 +2440,20 @@
    const ap = 0.08 + 0.04 * Math.sin(t * 1.4);
    softPool(260, 68, 150, 42, '#6effc8', ap);
    softPool(420, 82, 130, 38, '#7cd8ff', ap);
+   // Animated winter fireflies drifting over the aurora lake!
+   for (let i = 0; i < 4; i++) {
+    const fx = 160 + i * 110 + Math.sin(t * 1.2 + i * 2) * 26;
+    const fy = 188 + Math.cos(t * 1.5 + i) * 14;
+    drawAnimStrip('sp_firefly_glow', 4, fx, fy, 14, 14, 6);
+   }
    const battleLamps = state.battle && state.battle.kind === 'warden' ? state.battle.lamps : null;
    const lampList = battleLamps || [{ x: 170, y: 248, lit: save.lamps[3] }, { x: 470, y: 248, lit: save.lamps[3] }];
    for (const lp of lampList) drawPierLamp(lp.x, lp.y, lp.lit, 1, !!battleLamps);
    drawPierLamp(522, 244, save.lamps[3], 1.25, false);
+   // Retro brass tripod camera ready for the commemorative photo once Lamp 4 is lit!
+   if (save.lamps[3] && !state.battle) {
+    drawPropSprite('prop_camera_retro', 468, 304, 34, 34, 12, state.hoveredId === 'finalePhoto');
+   }
   }
  }
 
@@ -2249,21 +2472,26 @@
  }
 
  function drawPierLamp(x, y, lit, sc = 1, interactive = false) {
+  const lampIm = imgs.prop_lamp;
   ctx.save(); ctx.translate(round(x), round(y)); ctx.scale(sc, sc);
-  box(-3, -44, 6, 44, '#1b243b'); box(-2, -43, 2, 42, '#53627f');
-  box(-6, -46, 12, 3, '#d4a65a'); box(-5, -34, 10, 2, '#d4a65a');
-  box(-4, -43, 8, 9, lit ? '#ffea9c' : '#5e88b5');
-  if (lit) box(-2, -41, 4, 5, '#fffdf0');
-  else if (interactive && state.battle && state.battle.bossBarrier) {
+  if (lampIm && lampIm.naturalWidth) {
+   ctx.imageSmoothingEnabled = false;
+   if (!lit) ctx.filter = 'saturate(0.35) brightness(0.72)';
+   ctx.drawImage(lampIm, -9, -56, 18, 56);
+   ctx.filter = 'none';
+  } else {
+   box(-3, -44, 6, 44, '#1b243b'); box(-4, -43, 8, 9, lit ? '#ffea9c' : '#5e88b5');
+  }
+  if (!lit && interactive && state.battle && state.battle.bossBarrier) {
    const pulse = 0.55 + 0.45 * Math.sin(state.time * 7);
    ctx.strokeStyle = `rgba(255,226,120,${pulse})`; ctx.lineWidth = 2;
-   ctx.beginPath(); ctx.arc(0, -39, 15 + pulse * 4, 0, PI * 2); ctx.stroke();
+   ctx.beginPath(); ctx.arc(0, -44, 15 + pulse * 4, 0, PI * 2); ctx.stroke();
   }
   ctx.restore();
   if (lit) {
-   softPool(x, y - 39 * sc, 42 * sc, 36 * sc, '#ffcf66', 0.28);
-   bayerGlow(x, y - 39 * sc, 24 * sc, '#ffcf66', 0.22, 3);
-   pixelStar(x, y - 39 * sc, 2, '#fff9d6');
+   softPool(x, y - 44 * sc, 42 * sc, 36 * sc, '#ffcf66', 0.28);
+   bayerGlow(x, y - 44 * sc, 24 * sc, '#ffcf66', 0.22, 3);
+   pixelStar(x, y - 44 * sc, 2, '#fff9d6');
   }
  }
 
@@ -2381,32 +2609,56 @@
  }
 
  function drawEnemy(e) {
+  const hasNewImp = imgs.xmas_imp_action && imgs.xmas_imp_action.naturalWidth;
   let key = 'sp_imp_run', nat = 1, drawSize = 54;
-  if (e.type === 'imp') { key = 'sp_imp_run'; nat = 1; drawSize = 48; }
+  if (e.type === 'imp') { key = hasNewImp ? 'xmas_imp_action' : 'sp_imp_run'; nat = 1; drawSize = hasNewImp ? 52 : 48; }
   else if (e.type === 'shield') { key = e.dashT > 0 ? 'sp_armor_shield_dash' : 'sp_armor_shield_walk'; nat = 1; drawSize = 68; }
   else if (e.type === 'lance') { key = (e.dashT > 0 || e.windup > 0) ? 'sp_armor_lance_attack' : 'sp_armor_lance_walk'; nat = -1; drawSize = 70; }
   else if (e.type === 'bird') { key = 'sp_clock_bird'; nat = 1; drawSize = 46; }
   else if (e.type === 'warden') { key = (e.atkCd < 0.65 || e.windup > 0) ? 'sp_armor_warden_attack' : 'sp_armor_warden_walk'; nat = -1; drawSize = 86; }
 
   const im = imgs[key];
+  // Grounded physical running bounce + anticipation squash/stretch for Imps (no floating!)
+  let bounceY = 0, sx = 1, sy = 1, tilt = 0;
+  if (e.type === 'imp') {
+   const runBounce = e.windup > 0 ? 0 : Math.abs(Math.sin(e.walk * 1.6)) * 6;
+   bounceY = -(runBounce + (e.hopZ || 0));
+   if (e.windup > 0) { sx = 1.12; sy = 0.86; }
+   else if ((e.throwT || 0) > 0) { sx = 0.9; sy = 1.14; }
+   else { tilt = Math.sin(e.walk * 1.6) * 0.08 * e.face; }
+  }
+
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  shadow(e.x, e.y + 2, e.r * 0.72, 4.5);
+  shadow(e.x, e.y + 2, Math.max(8, e.r * 0.72 - Math.abs(bounceY) * 0.35), 4.5);
   if (e.shield) {
    const pulse = 0.6 + 0.35 * Math.sin(state.time * 6);
    softPool(e.x, e.y - drawSize * 0.42, e.r + 14, e.r + 12, '#7ce8ff', 0.34 * pulse);
+   if (imgs.fx_crystal_aura && imgs.fx_crystal_aura.naturalWidth) {
+    ctx.save(); ctx.globalAlpha = 0.68 * pulse;
+    ctx.drawImage(imgs.fx_crystal_aura, round(e.x - e.r - 8), round(e.y - drawSize * 0.42 - e.r - 8), (e.r + 8) * 2, (e.r + 8) * 2);
+    ctx.restore();
+   }
    ctx.strokeStyle = `rgba(148,238,255,${0.75 * pulse})`; ctx.lineWidth = 2;
    ctx.beginPath(); ctx.arc(round(e.x), round(e.y - drawSize * 0.42), e.r + 6, 0, PI * 2); ctx.stroke();
   }
-  ctx.translate(round(e.x), round(e.y));
+  ctx.translate(round(e.x), round(e.y + bounceY));
   if (e.stun > 0) ctx.translate(Math.sin(state.time * 28) * 1.5, 0);
-  ctx.scale((e.face < 0 ? -1 : 1) * nat, 1);
+  if (tilt) ctx.rotate(tilt);
+  ctx.scale((e.face < 0 ? -1 : 1) * nat * sx, sy);
   if (e.hitFlash > 0) ctx.filter = 'brightness(2.2)';
   if (im && im.naturalWidth) {
    const fw = im.naturalWidth / 4, fh = im.naturalHeight;
    ctx.drawImage(im, (Math.floor(e.walk) % 4) * fw, 0, fw, fh, -drawSize / 2, -drawSize + 6, drawSize, drawSize);
   }
   ctx.restore();
+
+  // Snowball held overhead during Imp wind-up anticipation!
+  if (e.type === 'imp' && e.windup > 0) {
+   const sbx = round(e.x + e.face * 4), sby = round(e.y - drawSize + 4);
+   box(sbx - 4, sby - 4, 8, 8, '#dff5ff'); box(sbx - 2, sby - 2, 4, 4, '#fff');
+   pixelStar(sbx, sby - 7, 2, '#ff8e9e');
+  }
 
   if (!e.boss) {
    const bw = 32, bx = round(e.x - bw / 2), by = round(e.y - drawSize + 2);
@@ -2551,15 +2803,19 @@
   drawables.sort((a, c) => a.y - c.y);
   for (const d of drawables) d.fn();
 
-  // Floating Starlight Guiding Wisp
+  // Floating Starlight Guiding Wisp (real pixel fx_wisp.png!)
   if (state.wisp) {
    const w = state.wisp;
    const t = clamp(w.t / w.dur, 0, 1);
    const ease = t * t * (3 - 2 * t);
    const wx = w.sx + (w.tx - w.sx) * ease;
    const wy = w.sy + (w.ty - w.sy) * ease - Math.sin(t * PI) * 44;
-   softPool(wx, wy, 22, 22, '#ffe48a', 0.48 * (1 - t * 0.4));
-   pixelStar(wx, wy, 3, '#fff9d6');
+   softPool(wx, wy, 24, 24, '#ffe48a', 0.46 * (1 - t * 0.35));
+   if (imgs.fx_wisp && imgs.fx_wisp.naturalWidth) {
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(imgs.fx_wisp, round(wx - 14), round(wy - 14), 28, 28);
+    ctx.restore();
+   } else pixelStar(wx, wy, 3, '#fff9d6');
   }
 
   // Pixel Expression Bubbles
