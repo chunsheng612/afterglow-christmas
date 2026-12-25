@@ -93,7 +93,15 @@
   purr() { tone(587, 0.16, 0.024, 'sine'); tone(784, 0.22, 0.02, 'sine', null, 0.12); },
   reward() { [440, 554, 659, 880].forEach((f, i) => tone(f, 0.5, 0.038, 'triangle', null, i * 0.1)); },
   lamp() { [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, 0.26, 0.036, 'triangle', null, i * 0.085)); },
-  win() { [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) => tone(n, 0.34, 0.04, 'triangle', null, i * 0.105)); }
+  win() { [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) => tone(n, 0.34, 0.04, 'triangle', null, i * 0.105)); },
+  silentNight() {
+   // Gentle music-box phrase of Silent Night (G-A-G-E, G-A-G-E, D-D-B, C-C-G)
+   const notes = [
+    [392, 0.0, 0.45], [440, 0.42, 0.25], [392, 0.65, 0.35], [329.6, 0.96, 0.72],
+    [392, 1.65, 0.45], [440, 2.07, 0.25], [392, 2.30, 0.35], [329.6, 2.61, 0.72]
+   ];
+   for (const [f, d, dur] of notes) tone(f, dur, 0.028, 'sine', null, d);
+  }
  };
 
  const MELODY_CALM = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 392.00, 440.00, 523.25, 659.25, 587.33, 523.25, 0, 392.00, 0];
@@ -172,6 +180,10 @@
   camera: { x: 320, y: 180, z: 1, tx: 320, ty: 180, tz: 1, active: false },
   introSteps: [],
   introIdx: 0,
+  actorHop: {},     // { actorId: endTime }
+  actorWalks: [],   // [{ id, tx, ty, spd }] live walks during dialogue!
+  stageProps: [],   // [{ type, x, y, face, shield, walk }] cutscene enemy previews!
+  showSockAtFeet: false,
   player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, dir: 'SE', back: false, walk: 0, castT: 0 },
   cat: { x: 102, y: 298, tx: 102, ty: 298, face: 1, dir: 'SE', back: false, walk: 0 },
   sitting: null,   // { x, y } when sitting on a bench
@@ -367,7 +379,8 @@
  function standUp() {
   if (state.sitting) {
    const sc = currentScene();
-   state.player.y = state.player.ty = clamp(state.sitting.y + 12, sc.walkBounds.minY, sc.walkBounds.maxY);
+   state.player.x = state.player.tx = clamp(state.sitting.x, sc.walkBounds.minX, sc.walkBounds.maxX);
+   state.player.y = state.player.ty = clamp(state.sitting.y + 18, sc.walkBounds.minY, sc.walkBounds.maxY);
    state.sitting = null;
    if (state.benchVisit && state.benchVisit.state !== 'returning') {
     state.benchVisit.state = 'returning';
@@ -375,6 +388,12 @@
   }
   state.floorSit = null;
   state.besAct = null;
+ }
+
+ function isBlockedByBench(x, y) {
+  const sc = currentScene();
+  if (!sc.bench || state.sitting) return false;
+  return Math.abs(x - sc.bench.x) < 34 && Math.abs(y - (sc.bench.y - 2)) < 11;
  }
 
  // ---- Modal & Dialogue ----
@@ -388,11 +407,74 @@
   closeModal();
   state.camera.active = false;
   state.camera.tx = 320; state.camera.ty = 180; state.camera.tz = 1;
+  state.stageProps = [];
+  state.actorWalks = [];
   battleHudEl.hidden = true;
   hudEl.hidden = false;
   labelsEl.hidden = false;
   state.mode = 'explore';
   renderHud();
+ }
+
+ function resolveFocusPoint(focusKey, speaker) {
+  const sc = currentScene();
+  const key = focusKey || ({ '我': 'player', 'Bes': 'bes', '伊諾': 'ino', '莉亞': 'lia', '洛恩': 'ron', '柚婆': 'chef' }[speaker] || null);
+  if (key === 'wide') return { x: 320, y: 180, z: 1.0 };
+  if (key === 'player') return { x: state.player.x, y: state.player.y - 20, z: 1.78 };
+  if (key === 'bes') return { x: state.cat.x, y: state.cat.y - 14, z: 1.95 };
+  if (key === 'stage' && state.stageProps.length) {
+   const sp = state.stageProps[0];
+   return { x: sp.x, y: sp.y - 24, z: 1.88 };
+  }
+  const v = state.benchVisit && state.benchVisit.id === key ? state.benchVisit : null;
+  if (v) return { x: v.x, y: v.y - 22, z: 1.82 };
+  const npc = sc.npcs.find(n => n.id === key);
+  if (npc) return { x: npc.x, y: npc.y - 22, z: 1.82 };
+  const hs = sc.hotspots.find(h => h.id === key);
+  if (hs) return { x: hs.x, y: hs.y - 18, z: 1.82 };
+  return { x: (state.player.x + 320) * 0.5, y: Math.min(270, state.player.y - 16), z: 1.42 };
+ }
+
+ function triggerBeatActions(beat, speaker) {
+  const speakerId = { '我': 'player', 'Bes': 'bes', '伊諾': 'ino', '莉亞': 'lia', '洛恩': 'ron', '柚婆': 'chef' }[speaker];
+  if (speakerId) state.actorHop[speakerId] = state.time + 0.36;
+  if (beat.hop) state.actorHop[beat.hop] = state.time + 0.45;
+  if (beat.cast) {
+   state.castUntil = state.time + 1.15;
+   spawnBurst(state.player.x + state.player.face * 12, state.player.y - 26, '#ffe694', 12);
+   SFX.starlight();
+  }
+  if (beat.bubble) addBubble(beat.bubble[0], beat.bubble[1], 1.85);
+  if (beat.shake) state.screenShake = beat.shake;
+  if (beat.flash) { state.flashAlpha = 0.34; state.flashCol = beat.flash; }
+  if (beat.melody === 'silentNight') SFX.silentNight();
+  if (beat.stageProp) {
+   if (beat.stageProp === 'clear') state.stageProps = [];
+   else if (beat.stageProp === 'imps') {
+    state.stageProps = [
+     { type: 'imp', x: 486, y: 274, face: -1, walk: 0, shield: false },
+     { type: 'imp', x: 534, y: 292, face: -1, walk: 1.5, shield: false }
+    ];
+    spawnBurst(486, 260, '#e8f7ff', 14);
+   } else if (beat.stageProp === 'armors') {
+    state.stageProps = [
+     { type: 'shield', x: 372, y: 266, face: -1, walk: 0, shield: true },
+     { type: 'lance', x: 504, y: 274, face: -1, walk: 1, shield: false }
+    ];
+    spawnBurst(372, 240, '#90ecff', 16);
+   } else if (beat.stageProp === 'warden') {
+    state.stageProps = [
+     { type: 'warden', x: 468, y: 286, face: -1, walk: 0, shield: true },
+     { type: 'bird', x: 422, y: 246, face: -1, walk: 0.8, shield: false }
+    ];
+    spawnBurst(468, 250, '#9beeff', 18);
+   }
+  }
+  if (beat.move) {
+   const [mid, tx, ty] = beat.move;
+   state.actorWalks.push({ id: mid, tx, ty, spd: mid === 'bes' ? 74 : 68 });
+  }
+  if (beat.sock) state.showSockAtFeet = true;
  }
 
  // ---- Cinematic Camera Zoom/Pan Opening Story (Newcomer-friendly Santa Origin Intro) ----
@@ -406,39 +488,43 @@
   state.introSteps = [
    {
     tag: '序幕 · 星穹冬夜',
-    tx: 470, ty: 175, tz: 1.52,
+    tx: 470, ty: 175, tz: 1.56,
     speaker: '',
-    text: '十二月二十四日傍晚，第一場雪落滿「星穹魔法學院」的石砌中庭。\n這座靠星光、湖水與暖燈度過寒冬的學院，今晚正在準備一場特別的冬夜故事。'
+    text: '十二月二十四日傍晚，第一場雪輕輕落滿「星穹魔法學院」的石砌中庭。\n這是一座靠星光、湖水與暖燈度過寒冬的魔法學院——就算你從未踏進過這座城堡，今晚也歡迎一起同行。'
    },
    {
-    tag: '序幕 · 你與短腳貓 Bes',
-    tx: 122, ty: 274, tz: 2.15,
+    tag: '序幕 · 紅圍巾學徒與 Bes',
+    tx: 122, ty: 274, tz: 2.18,
+    bubble: ['bes', 'heart'], hop: 'bes',
     speaker: '',
-    text: '你是披著紅圍巾的魔法學徒，腳邊這隻怕濕雪、總愛窩在暖石旁的短腳虎斑白貓名叫 Bes。\n就算你從未踏進過這座城堡，只要跟著身旁的牠與夥伴，就能展開這場約十分鐘的冬夜冒險。'
+    text: '你是披著紅圍巾的魔法學徒，腳邊這隻怕濕雪、總愛窩在暖石旁的短腳虎斑白貓名叫 Bes。\n牠不會替你偵察找路，卻會在每個冷夜裡靜靜陪在你身旁。'
+   },
+   {
+    tag: '序幕 · 缺了四頁的古書',
+    tx: 342, ty: 268, tz: 2.02,
+    bubble: ['ino', 'idea'], hop: 'ino',
+    speaker: '伊諾',
+    text: '喂——你總算來了！剛剛我在校史館角落翻到一本舊書《冬夜紅袍誌》，裡頭記著「聖誕老人與聖誕節」最早的起源故事！'
    },
    {
     tag: '序幕 · 紅袍送禮人的秘密',
-    tx: 324, ty: 268, tz: 1.98,
-    speaker: '伊諾',
-    text: '喂——總算等到你了！剛才我在校史館翻到一本舊書，裡面藏著「聖誕老人與聖誕節」最早的起源故事！'
-   },
-   {
-    tag: '序幕 · 跨越千年的傳說',
-    tx: 308, ty: 268, tz: 2.02,
+    tx: 304, ty: 268, tz: 2.05,
+    bubble: ['ron', 'note'], hop: 'ron',
     speaker: '洛恩',
-    text: '大家都記得穿紅白冬袍、駕著馴鹿雪橇的聖誕老人——但其實早在那之前一千多年，這個節日就從冬至常青枝、星辰曆法，以及一位趁夜把金幣偷偷投進壁爐長襪的主教開始的。'
+    text: '大家印象裡的聖誕老人總是穿著紅白冬袍、駕著馴鹿雪橇——但其實這份傳說跨越了一千六百年，從古冬至的常青枝、十二月廿五日的星光，到西元四世紀一位悄悄把金幣投進壁爐長襪的主教一路演變而來。'
    },
    {
-    tag: '序幕 · 四盞冬夜燈',
+    tag: '序幕 · 吹散的四段回憶',
     tx: 486, ty: 214, tz: 2.12,
     speaker: '洛恩',
-    text: '書頁被寒風吹散成四段回憶，分別藏在學院的四盞冬夜燈裡：雪夜中庭的常青冷杉、星光大廳的十二月廿五星曆、暖爐廚房的毛線襪，以及極光碼頭替晚歸船隻留著的燈。'
+    text: '剛才一陣冬風把書裡最重要的四頁吹散了，正好落在學院的四盞冬夜燈旁：中庭冷杉樹、星光大廳星辰儀、暖爐廚房的壁爐長襪，還有極光碼頭的守冬號誌燈。'
    },
    {
-    tag: '序幕 · 出發前的約定',
+    tag: '序幕 · 今晚的十分鐘約定',
     tx: 320, ty: 180, tz: 1.0,
+    cast: true,
     speaker: '伊諾',
-    text: '只要一路點亮這四盞燈、順手替大家擋住雪夜搗蛋鬼與結霜失控的舊盔甲，我們就能把「聖誕老人與聖誕節的起源」完整拼回來！準備好了嗎？'
+    text: '只要順著這四盞燈走完今夜，順手替大家趕走愛鬧的小搗蛋鬼和結霜失控的舊盔甲，就能把「聖誕老人與聖誕節的起源故事」完整拼回來！出發吧！'
    }
   ];
   state.introIdx = 0;
@@ -453,6 +539,7 @@
   state.camera.tx = beat.tx;
   state.camera.ty = beat.ty;
   state.camera.tz = beat.tz;
+  triggerBeatActions(beat, beat.speaker);
   const portrait = speakerPortrait(beat.speaker);
   modalEl.className = 'cinema';
   modalEl.innerHTML = `
@@ -497,12 +584,16 @@
   state.talkQueue = lines.slice();
   state.talkDone = onDone;
   state.talkChoices = choices;
+  state.camera.active = true;
   renderNextLine();
  }
 
  function renderNextLine() {
   if (!state.talkQueue.length) {
    closeModal();
+   state.camera.active = false;
+   state.camera.tx = 320; state.camera.ty = 180; state.camera.tz = 1.0;
+   state.stageProps = [];
    const cb = state.talkDone;
    state.talkDone = null;
    state.talkChoices = null;
@@ -516,12 +607,22 @@
    return;
   }
   const raw = state.talkQueue.shift();
-  let speaker = '', text = raw;
-  const bar = raw.indexOf('｜');
-  if (bar > 0 && bar <= 10) {
-   speaker = raw.slice(0, bar);
-   text = raw.slice(bar + 1);
+  let beat = typeof raw === 'string' ? { text: raw } : raw;
+  let speaker = beat.speaker || '', text = beat.text || '';
+  if (!speaker) {
+   const bar = text.indexOf('｜');
+   if (bar > 0 && bar <= 10) {
+    speaker = text.slice(0, bar);
+    text = text.slice(bar + 1);
+   }
   }
+  // Smooth cinematic camera zoom & pan to speaker or focus object!
+  triggerBeatActions(beat, speaker);
+  const pt = resolveFocusPoint(beat.focus, speaker);
+  state.camera.tx = pt.x;
+  state.camera.ty = pt.y;
+  state.camera.tz = beat.zoom || pt.z;
+
   const portrait = speakerPortrait(speaker);
   const isLast = state.talkQueue.length === 0;
   const hasChoices = isLast && state.talkChoices && state.talkChoices.length;
@@ -643,9 +744,11 @@
      <circle class="hub" cx="60" cy="60" r="11"/><text class="hub-star" x="60" y="60.5">✧</text>
     </svg>
    </div>
-   ${state.near && !state.sitting && !state.floorSit
-    ? `<button class="main" id="prompt">E　${escapeHtml(state.near.label)}</button>`
-    : ''
+   ${state.sitting
+    ? `<button class="main" id="prompt">起身離開長椅</button>`
+    : state.near && !state.floorSit
+     ? `<button class="main" id="prompt">E　${escapeHtml(state.near.label)}</button>`
+     : ''
    }
   `;
 
@@ -657,7 +760,11 @@
   $('whBag').onclick = () => { ensureAudio(); SFX.click(); openJournal('codex'); };
   $('whBes').onclick = () => { ensureAudio(); SFX.click(); openBesWheel(); };
   if ($('prompt')) {
-   $('prompt').onclick = () => { ensureAudio(); SFX.click(); runHotspot(state.near); };
+   $('prompt').onclick = () => {
+    ensureAudio(); SFX.click();
+    if (state.sitting) { standUp(); toast('你拍拍衣角從長椅起身。', 1.8); renderHud(); }
+    else runHotspot(state.near);
+   };
   }
   updateHoverLabels();
  }
@@ -1057,6 +1164,16 @@
  function walkToAndInteract(hs) {
   standUp();
   const sc = currentScene();
+  if (hs.kind === 'bench') {
+   if (dist(state.player.x, state.player.y, hs.x, hs.y) < 72) {
+    runHotspot(hs);
+    return;
+   }
+   state.player.tx = clamp(hs.x, sc.walkBounds.minX, sc.walkBounds.maxX);
+   state.player.ty = clamp(hs.y + 16, sc.walkBounds.minY, sc.walkBounds.maxY);
+   state.pendingAction = hs;
+   return;
+  }
   const tx = clamp(hs.x + (state.player.x < hs.x ? -34 : 34), sc.walkBounds.minX, sc.walkBounds.maxX);
   const ty = clamp(hs.y + 8, sc.walkBounds.minY, sc.walkBounds.maxY);
   state.player.tx = tx;
@@ -1109,9 +1226,9 @@
    save.flags.seenWreath = true;
    persist();
    say([
-    '拱門上掛著剛編好的冷杉與紅果冬青花環，還帶著森林的松脂清香。',
-    '花環旁夾著一張晴硯工整的小字條：「在『聖誕節』出現以前，古羅馬人在十二月過農神節（Saturnalia），互相送蠟燭和小禮；北歐人在白晝最短的冬至過耶魯節（Yule），點燃粗木柴、把冬天仍綠著的冷杉帶進屋裡。」',
-    '字條底下用細筆補了一句：「那是人類對寒冬說的一句話——太陽還會回來的。」'
+    { focus: 'wreath', zoom: 2.05, text: '拱門上掛著剛編好的冷杉與紅果冬青花環，還帶著北林清晨的松脂清香。' },
+    { focus: 'wreath', zoom: 2.15, bubble: ['player', 'idea'], text: '花環緞帶下夾著晴硯工整的抄錄紙條：「在『聖誕節』定名之前，古羅馬在十二月慶祝農神節（Saturnalia），人們互贈蠟燭和小禮；北歐則在白晝最短的冬至舉辦耶魯節（Yule），點燃粗大的冬至原木，把隆冬仍綠著的冷杉帶進屋裡。」' },
+    { focus: 'player', zoom: 1.85, speaker: '我', text: '字條最後寫著一句話——「那是人類在最長的寒夜裡，對彼此說：太陽和春天還會回來。」' }
    ]);
    return;
   }
@@ -1119,10 +1236,10 @@
    save.flags.talkedRon = true;
    persist();
    say([
-    '洛恩｜我從北林邊撿了風吹落的冷杉枝。冬天大多數葉子都掉光了，只有常青樹還留著一點綠。',
-    '我｜所以大家才會把常青樹搬進家裡、掛上燈嗎？',
-    '洛恩｜嗯。古時候北歐的耶魯節和羅馬的農神節，都在冬至前後點燈掛常青枝。後來過聖誕節的人，把這份『熬過最長黑夜』的習俗也留了下來。',
-    '洛恩｜中庭那棵冷杉還差最後幾束枝條和燈火——等會兒一起去掛上吧。'
+    { focus: 'ron', bubble: ['ron', 'note'], speaker: '洛恩', text: '這些冷杉枝是我從北林邊撿來的風落枝。隆冬時幾乎所有葉子都掉光了，只有常青樹還留著一點翠綠。' },
+    { focus: 'player', speaker: '我', text: '所以大家才會把常青樹搬進家裡、掛滿燈火當作聖誕樹嗎？' },
+    { focus: 'ron', hop: 'ron', speaker: '洛恩', text: '對。北歐的耶魯節和古羅馬農神節都在冬至點燈、掛常青枝、互相送禮。後來過聖誕節的人，把這份「一起撐過最長黑夜」的習俗也留了下來。' },
+    { focus: 'tree', zoom: 1.85, speaker: '洛恩', text: '中庭那棵冷杉還差最後幾束常青枝和書頁——我們過去一起把它點亮吧！' }
    ]);
    return;
   }
@@ -1130,25 +1247,25 @@
    save.flags.talkedIno = true;
    persist();
    say([
-    '伊諾｜聽說古羅馬過農神節的時候，連平常最嚴肅的大人都會和大家同桌吃點心、互送蠟燭。真希望學院每天都這樣。',
-    '伊諾｜對了，剛才我瞄到雪堆後面有幾頂紅色的歪帽子在晃——八成是迎新晚宴偷餐包那群小搗蛋鬼！',
-    '伊諾｜要是牠們敢來搶常青枝，點敵人用「星葉微擊」，看到紅圈就走開或雙擊地面施放「星步瞬移」！'
+    { focus: 'ino', hop: 'ino', bubble: ['ino', 'star'], speaker: '伊諾', text: '古羅馬過農神節的時候，連平常最嚴肅的老師和長輩都會和大家同桌吃點心、互送蠟燭和小禮物！真希望學院天天都是農神節！' },
+    { focus: 'tree', zoom: 1.78, bubble: ['ino', 'think'], speaker: '伊諾', text: '不過等等……剛才我瞄到中庭冷杉後面的雪堆裡，有幾頂紅色的歪帽子在偷晃！八成是那群愛惡作劇的小搗蛋鬼！' },
+    { focus: 'ino', speaker: '伊諾', text: '要是牠們敢來搶常青枝，記得點敵人施放「星葉微擊」，看到地上的紅圈就走開或雙擊地面「星步瞬移」喔！' }
    ]);
    return;
   }
   if (id === 'tree') {
    if (save.lamps[0]) {
-    say(['中庭的冷杉樹亮著溫柔的暖金燈火，積雪在燈下閃閃發光。'], null, [
+    say([{ focus: 'tree', zoom: 1.85, text: '中庭的冷杉樹亮著溫柔的暖金燈火，積雪在星光下閃閃發亮。' }], null, [
      { label: '重玩「霜影小搗蛋鬼」戰鬥', action: () => startBattle('imps') },
      { label: '繼續探索', main: true }
     ]);
     return;
    }
    say([
-    '你剛把最後一束常青枝舉高，雪堆忽然「噗噗」炸開！',
-    '幾隻戴著紅歪帽的小搗蛋鬼一溜煙竄出來，抱起裝著常青枝與蠟燭的小籃子就往中庭亂跑！',
-    '洛恩｜牠們把常青枝和蠟燭都搶走了！',
-    '伊諾｜Bes 你乖乖待在乾石階上看著！我們上——點敵人施放「星葉微擊」，雙擊地面就能「星步瞬移」閃雪球！'
+    { focus: 'tree', zoom: 1.9, cast: true, text: '你剛舉高最後一束冷杉枝，正準備夾回《冬夜紅袍誌》第一頁——' },
+    { focus: 'stage', zoom: 1.95, stageProp: 'imps', shake: 0.22, text: '「噗噗！」冷杉後的雪堆突然炸開，兩隻戴著紅歪帽的小搗蛋鬼一溜煙竄了出來，抱起裝著常青枝與蠟燭的小籃子就往中庭亂跑！' },
+    { focus: 'ron', hop: 'ron', speaker: '洛恩', text: '牠們把常青枝和第一頁書頁都搶走了！' },
+    { focus: 'ino', hop: 'ino', speaker: '伊諾', text: 'Bes 你待在乾石階上看好我們！點敵人施放「星葉微擊」，雙擊地面就能「星步瞬移」閃雪球，上吧！' }
    ], () => startBattle('imps'));
    return;
   }
@@ -1159,9 +1276,9 @@
    save.flags.seenAlmanac = true;
    persist();
    say([
-    '桌上攤著一本泛黃的舊曆書抄本，十二月二十五日那一格被莉亞用鉛筆輕輕圈了起來。',
-    '頁邊註記著：「西元 336 年羅馬年曆首次記下 12 月 25 日紀念耶穌誕生。古書並未寫明耶穌確切的出生月日，這一天恰好接在冬至與古羅馬『無敵太陽神節（Sol Invictus）』之後。」',
-    '另一行小字寫道：「Christ\'s Mass（基督的彌撒）後來慢慢唸成了 Christmas——人們把伯利恆之星與新生的光，疊進了一年最冷的夜裡。」'
+    { focus: 'almanac', zoom: 2.05, text: '桌上攤著一本泛黃的舊曆書抄本，十二月二十五日那一格被莉亞用細鉛筆輕輕圈了起來。' },
+    { focus: 'almanac', zoom: 2.15, bubble: ['player', 'idea'], text: '頁邊註記著：「西元 336 年的羅馬年曆首次記載教會在 12 月 25 日紀念耶穌誕生。古籍並未寫明耶穌確切的出生月日，這一天恰好接在冬至與古羅馬『無敵太陽神節（Sol Invictus）』之後。」' },
+    { focus: 'orrery', zoom: 1.7, text: '底下補寫了一行小字：「Christ\'s Mass（基督的彌撒）後來慢慢唸成了 Christmas——人們把伯利恆之星與新生的光，疊進了一年最冷的長夜裡。」' }
    ]);
    return;
   }
@@ -1169,9 +1286,10 @@
    save.flags.talkedLia = true;
    persist();
    say([
-    '莉亞｜我翻了三遍年表才敢確認——原來十二月二十五日並不是古籍裡查到的生日數字，而是西元四世紀時，大家選在冬至後的『太陽回歸之日』一起紀念耶穌誕生。',
-    '莉亞｜原本慶祝太陽回來的日子、指引旅人的伯利恆之星，還有『光進到長夜裡』的祝願，全都在這一天合在一起了。',
-    '莉亞｜對了，星辰儀底座結了一層薄霜，等會兒我們靠近替它引光看看吧？'
+    { focus: 'lia', bubble: ['lia', 'think'], speaker: '莉亞', text: '我把校史館的舊年表核對了三遍才敢確定——原來十二月二十五日並不是古書裡查到的精確生日數字，而是西元四世紀時，大家選在冬至後的『太陽回歸之日』一起紀念耶穌誕生。' },
+    { focus: 'player', speaker: '我', text: '難怪聖誕節既有古老冬至的燭火，又有伯利恆之星的傳說。' },
+    { focus: 'lia', bubble: ['lia', 'idea'], hop: 'lia', speaker: '莉亞', text: '沒錯！原本慶祝太陽回歸的日子、指引旅人的星光，還有「光回到長夜」的祝願，全都在十二月二十五日合而為一了。' },
+    { focus: 'orrery', zoom: 1.78, speaker: '莉亞', text: '《冬夜紅袍誌》的第二頁就卡在星辰儀底座的薄霜裡——我們過去替它引光解凍吧！' }
    ]);
    return;
   }
@@ -1179,38 +1297,38 @@
    save.flags.talkedInoHall = true;
    persist();
    say([
-    '伊諾坐在長椅邊，輕輕轉著那只稍微走音的小琴盒，流出一段緩慢溫柔的旋律。',
-    '伊諾｜聽起來有點像《平安夜》吧？晴硯說那首歌最初是十九世紀奧地利一間小教堂在管風琴壞掉那晚，拿吉他臨時寫出來的。',
-    '伊諾｜樂器不完美、日子也不是精準算出來的——好像反而更像大家一起過節的樣子。'
+    { focus: 'ino', zoom: 1.95, melody: 'silentNight', bubble: ['ino', 'note'], text: '伊諾輕輕轉動手中那只稍微走音的小琴盒，一段緩慢清澈的《平安夜》旋律在大廳裡迴盪開來。' },
+    { focus: 'ino', hop: 'ino', speaker: '伊諾', text: '聽出來了嗎？晴硯說這首《平安夜》最初是 1818 年奧地利一間小教堂在管風琴壞掉那晚，神父和老師臨時拿一把吉他寫出來的。' },
+    { focus: 'player', bubble: ['player', 'heart'], speaker: '伊諾', text: '樂器不完美、曆法也不是精準算出來的——可只要大家聚在暖燈下一起唱，好像就成了最棒的節日。' }
    ]);
    return;
   }
   if (id === 'orrery') {
    if (save.lamps[1]) {
-    say(['星辰儀緩緩旋轉，穹頂灑下溫暖的伯利恆星光。'], null, [
+    say([{ focus: 'orrery', zoom: 1.8, text: '黃金星辰儀緩緩旋轉，穹頂灑下溫暖的伯利恆星光。' }], null, [
      { label: '重玩「失控舊儀仗盔甲」戰鬥', action: () => startBattle('armors') },
      { label: '繼續探索', main: true }
     ]);
     return;
    }
    say([
-    '你剛向星辰儀伸出手，底座發出一聲低沉的齒輪摩擦聲。',
-    '兩副原本靜立在柱旁的古舊儀仗盔甲喀啦啦踏下石階，盾面浮出一層冰藍色的寒霧！',
-    '莉亞｜糟了！冬夜寒氣讓舊守衛機制誤以為有人要搬走星曆架！',
-    '莉亞｜它們盾上有寒霧護盾——直接用「星葉微擊」會被彈開，先按「引光術」（2 或 E）把暖光照上去破盾！'
+    { focus: 'orrery', zoom: 1.9, cast: true, text: '你走近星辰儀底座伸出手，齒輪忽然發出一聲低沉的金屬震響！' },
+    { focus: 'stage', zoom: 1.95, stageProp: 'armors', shake: 0.25, flash: '#9ee8ff', text: '喀啦啦！兩副靜立在柱旁的古舊儀仗盔甲踏出紅地毯，盾面瞬間浮起一層冰藍色的寒霧護盾！' },
+    { focus: 'lia', hop: 'lia', speaker: '莉亞', text: '糟了！冬夜寒氣讓舊守衛機制誤判有人私闖星曆架！' },
+    { focus: 'stage', zoom: 1.85, speaker: '莉亞', text: '注意看那層冰藍色的寒霧盾——直接用「星葉微擊」會被彈開！先按「引光術」（2 或 E）把暖光照上去破盾，再趁暈眩追擊！' }
    ], () => startBattle('armors'));
    return;
   }
   if (id === 'toKitchen') return enterScene(2);
 
-  // Scene 3: Kitchen
+  // Scene 3: Kitchen (Core Santa Claus / Saint Nicholas Origin Story!)
   if (id === 'stocking') {
    save.flags.seenStocking = true;
    persist();
    say([
-    '壁爐正上方掛著三隻洗乾淨的厚毛線襪，散發著淡淡的橘皮與肉桂暖香。',
-    '柚婆在襪口塞了幾顆金黃的小橘子——她說這習俗源自西元四世紀小亞細亞米拉城的主教「聖尼古拉（Saint Nicholas）」。',
-    '相傳他得知貧苦人家籌不出女兒的嫁妝，便趁夜把裝金幣的小布袋從窗戶或煙囪投進屋裡，正好落進晾在壁爐邊烘乾的長襪裡！'
+    { focus: 'stocking', zoom: 2.15, text: '壁爐正上方掛著三隻烘得暖呼呼的厚毛線襪，散發著淡淡的橘皮與肉桂暖香。' },
+    { focus: 'stocking', zoom: 2.25, bubble: ['player', 'idea'], text: '襪口露出幾顆圓滾滾的金黃小橘子，旁邊壓著《冬夜紅袍誌》第三頁的插畫——一位披著深紅長袍、趁夜從窗邊悄悄投下金幣布袋的主教！' },
+    { focus: 'chef', zoom: 1.88, speaker: '柚婆', text: '嘿嘿，認出來了吧？快來大鍋這邊喝碗熱湯，我把這位「最早的聖誕老人」的故事從頭說給你聽！' }
    ]);
    return;
   }
@@ -1218,10 +1336,11 @@
    save.flags.talkedChef = true;
    persist();
    say([
-    '柚婆｜來來來，每人一碗奶油蔬菜湯！沒喊餓的也多添半杓！',
-    '我｜柚婆，為什麼壁爐上的襪子裡要放橘子呀？',
-    '柚婆｜哈哈，那是學以前米拉城那位聖尼古拉主教嘛！他趁夜把金幣偷偷丟進人家烘在壁爐邊的長襪裡，不留名字就走。後來大家沒金幣，就改放圓滾滾、像金幣一樣的橘子和小糖果。',
-    '柚婆｜荷蘭人喊他 Sinterklaas，傳到遠方唸著唸著就成了 Santa Claus——也就是現在穿著紅白袍、駕馴鹿雪橇的聖誕老人啦！'
+    { focus: 'chef', hop: 'chef', bubble: ['chef', 'heart'], speaker: '柚婆', text: '來來來，每人先捧一碗熱騰騰的奶油蔬菜湯！沒喊餓的我也多添半杓！' },
+    { focus: 'player', speaker: '我', text: '柚婆，剛才我看到壁爐毛線襪裡塞著小橘子，那就是聖誕老人最早的起源嗎？' },
+    { focus: 'stocking', zoom: 2.0, speaker: '柚婆', text: '答對啦！西元四世紀小亞細亞「米拉城」有位心地極好的主教，叫作聖尼古拉（Saint Nicholas）。城裡有戶貧窮的父親籌不出三個女兒的嫁妝，急得整夜睡不著。' },
+    { focus: 'chef', zoom: 1.9, speaker: '柚婆', text: '聖尼古拉聽說以後，趁著寒夜披上深紅斗篷，把裝滿金幣的小袋從窗戶和煙囪悄悄投進屋裡——不偏不倚，正好掉進晾在壁爐旁烘乾的長襪裡！' },
+    { focus: 'chef', hop: 'chef', bubble: ['chef', 'star'], speaker: '柚婆', text: '因為他做好事不肯留名字，大家從此有了「掛聖誕襪」和「匿名送禮」的習慣。後來荷蘭人暱稱他 Sinterklaas，傳到遠方唸著唸著就成了 Santa Claus——也就是現在的聖誕老人！' }
    ]);
    return;
   }
@@ -1229,9 +1348,9 @@
    save.flags.talkedKitchenFriends = true;
    persist();
    say([
-    '莉亞捧著熱湯暖手：「原來『聖誕老人』不是一開始就穿紅白大衣的。從四世紀匿名送金幣的聖尼古拉，到十九世紀寫進詩裡的馴鹿雪橇，再到近代插畫定型，竟然經過了一千多年。」',
-    '洛恩｜我倒覺得最重要的一直沒變——不問回報，悄悄替需要的人留一份暖意。',
-    '柚婆｜說得好！桌上擺了空白的冬夜祝福小卡，寫完一張就出發去碼頭吧，最後一盞守冬燈還等著點呢！'
+    { focus: 'lia', zoom: 1.9, bubble: ['lia', 'idea'], speaker: '莉亞', text: '原來「聖誕老人」的模樣是慢慢長出來的！西元四世紀米拉城的聖尼古拉給了紅袍、長襪與匿名送禮；1823 年的詩作《聖尼古拉的造訪》替他加上了馴鹿雪橇與煙囪；近代插畫才把紅白冬袍定型下來。' },
+    { focus: 'ron', zoom: 1.9, bubble: ['ron', 'heart'], speaker: '洛恩', text: '一千六百年裡，名字和衣服換過好幾次，但最重要的事情始終沒變——在最冷的夜裡，不圖回報，悄悄替需要的人留一份暖意。' },
+    { focus: 'bes', zoom: 2.05, bubble: ['bes', 'paw'], speaker: '我', text: '連 Bes 都窩在暖石旁護著那隻偷藏的舊襪子不放呢。去左邊桌上寫一張冬夜祝福字條，塞進壁爐毛線襪裡吧！' }
    ]);
    return;
   }
@@ -1243,25 +1362,25 @@
    save.flags.talkedPier = true;
    persist();
    say([
-    '伊諾｜風好冷！對岸城堡的燈都在閃，只有我們這頭的守冬號誌燈被霜封死了。',
-    '莉亞｜一旦這盞燈熄著，夜裡回港的船就看不清靠岸位置。而且前面那尊「霜鐘守衛」把燈柱圍起來了。',
-    '洛恩｜別慌，我們一起。點選前方的守冬燈柱，準備好就上！'
+    { focus: 'ino', zoom: 1.9, speaker: '伊諾', text: '呼——湖邊的風好冷！對岸城堡的燈火全亮著，只有我們這頭的守冬號誌燈被霜封住了。' },
+    { focus: 'lia', zoom: 1.9, speaker: '莉亞', text: '《冬夜紅袍誌》最後一頁就貼在燈柱旁。一旦這盞號誌燈熄著，夜裡回港的船就會迷失靠岸方向。' },
+    { focus: 'ron', zoom: 1.9, speaker: '洛恩', text: '前面有寒霧正在聚集，恐怕會有舊守衛現身。別怕，我們就在身後替你壓陣——靠近右前方的守冬燈柱吧！' }
    ]);
    return;
   }
   if (id === 'beacon') {
    if (save.lamps[3]) {
-    say(['碼頭的守冬燈火與兩側星燈溫暖明亮，照出一條通往湖心的金色水路。'], null, [
+    say([{ focus: 'beacon', zoom: 1.8, text: '碼頭的守冬燈火與兩側星燈溫暖明亮，在極光下照出一條通往湖心的金色水路。' }], null, [
      { label: '重玩最終戰「霜鐘守衛」', action: () => startBattle('warden') },
      { label: '留下冬夜紀念合影', main: true, action: () => showEnding() }
     ]);
     return;
    }
    say([
-    '你舉起法杖靠近結霜的燈柱，湖面捲起一陣刺骨白霧！',
-    '一尊披著深藍斗篷、高舉長劍的「霜鐘守衛」踏步現身，身旁還飛著一隻結霜的發條鳥！',
-    '伊諾｜牠把碼頭當成封鎖禁區了！雙擊地面就能「星步瞬移」避開紅圈，再用「星葉微擊」逼退牠！',
-    '莉亞｜記住！如果牠舉起寒霜結界吹熄左右兩盞碼頭燈，就快對熄滅的燈柱施放「引光術」——雙燈一亮，結界就會碎開！'
+    { focus: 'beacon', zoom: 1.9, cast: true, text: '你舉起法杖靠近結霜的守冬燈柱，冰冷湖面驟然捲起一陣刺骨白霧！' },
+    { focus: 'stage', zoom: 1.95, stageProp: 'warden', shake: 0.32, flash: '#9ceeff', text: '咚——！高大的「霜鐘守衛」披著深藍斗篷踏步現身，長劍指向燈柱，身旁一隻結霜的發條鳥拍翼鳴叫！' },
+    { focus: 'ino', hop: 'ino', speaker: '伊諾', text: '牠把碼頭當成封鎖禁區了！記得雙擊地面施放「星步瞬移」躲開紅圈，再用「星葉微擊」削弱牠！' },
+    { focus: 'lia', hop: 'lia', speaker: '莉亞', text: '最重要的一招：要是牠張開寒霜結界吹熄左右兩盞碼頭燈，馬上對熄滅的燈柱施放「引光術」（2 或 E）——只要雙燈重燃，結界就會立刻瓦解！' }
    ], () => startBattle('warden'));
    return;
   }
@@ -1641,32 +1760,31 @@
    battleHudEl.hidden = true;
    if (kind === 'imps') {
     lightLamp(0); unlockCodex('evergreen'); grantKeepsake('twig');
-    addMemory('從紅歪帽小搗蛋鬼手裡奪回常青枝，點亮中庭第一盞冬夜燈。');
+    addMemory('從紅歪帽小搗蛋鬼手裡奪回常青枝與《冬夜紅袍誌》第一頁，點亮中庭第一盞冬夜燈。');
     say([
-     '歪帽小搗蛋鬼丟下滿懷的冷杉枝與小蠟燭，一溜煙鑽回雪堆不見了！',
-     '你和洛恩把常青枝掛上中庭冷杉樹，伊諾順手點亮了枝頭的星燈——暖金色的光灑滿雪夜中庭。',
-     '洛恩｜常青枝亮起來了。不管是古老的農神節、耶魯節，還是今天的聖誕夜，人們把綠色和光帶進最冷的季節，都是在約定春天會回來。',
-     'Bes 滿意地搖了搖尾巴。右邊通往「星光大廳」的拱門敞開了！'
+     { focus: 'tree', zoom: 1.9, cast: true, flash: '#ffe9a8', text: '歪帽小搗蛋鬼丟下滿懷冷杉枝與小蠟燭，一溜煙鑽回雪堆不見了！你舉起法杖，替中庭冷杉點亮整樹暖金星燈！' },
+     { focus: 'ron', hop: 'ron', bubble: ['ron', 'star'], speaker: '洛恩', text: '常青枝亮起來了，第一頁書頁也拿回來了。無論是古羅馬農神節、北歐耶魯節，還是今天的聖誕夜，人們把綠色與燭光帶進隆冬，都是在約定春天一定會回來。' },
+     { focus: 'bes', zoom: 2.0, bubble: ['bes', 'heart'], speaker: '伊諾', text: '連 Bes 都在樹燈下搖尾巴啦！右邊通往「星光大廳」的拱門敞開了，去找莉亞看看第二頁吧！' }
     ]);
    } else if (kind === 'armors') {
     lightLamp(1); unlockCodex('dec25'); grantKeepsake('prismPin');
-    addMemory('用引光術融化大廳儀仗盔甲的寒霧盾，聽見十二月二十五日與伯利恆之星的由來。');
+    addMemory('用引光術融化大廳儀仗盔甲的寒霧盾，收齊《冬夜紅袍誌》第二頁並認識十二月二十五日的星光由來。');
     say([
-     '隨著暖金星光流過大廳，兩副儀仗盔甲緩緩收劍行禮，安靜退回石柱旁。',
-     '星辰儀重新轉動，一束明亮的星光自穹頂投下，映在舊曆書「十二月二十五日」那一頁上。',
-     '莉亞｜原來如此……即使古人沒記下精確生日，西元四世紀大家還是選在冬至後的這一天，把『歸來的太陽』和『伯利恆之星』化作彼此守望的記號。',
-     '伊諾｜走吧，聞到香味了嗎？柚婆在右邊的「暖爐廚房」煮好熱湯等我們了！'
+     { focus: 'orrery', zoom: 1.9, cast: true, flash: '#ffe9a8', text: '暖金星光流過大廳，兩副儀仗盔甲緩緩收劍行禮退回柱旁。星辰儀重新轉動，一束明亮的伯利恆星光自穹頂灑落在舊曆書上！' },
+     { focus: 'lia', hop: 'lia', bubble: ['lia', 'star'], speaker: '莉亞', text: '第二頁找回來了！即使古書沒留下精確生日，西元四世紀大家仍選在冬至後的十二月二十五日，把回歸的太陽與星光化作彼此守望的記號。' },
+     { focus: 'ino', hop: 'ino', bubble: ['ino', 'note'], speaker: '伊諾', text: '聞到奶油蔬菜湯的香味了嗎？柚婆在右邊的「暖爐廚房」等我們呢——聖誕老人真正的主角故事就在那裡！' }
     ]);
    } else if (kind === 'warden') {
     lightLamp(3); unlockCodex('fourlamps'); grantKeepsake('boatFlag');
-    addMemory('在極光冬湖碼頭重燃雙燈平息霜鐘守衛，點亮了第四盞留給晚歸者的冬夜燈。');
+    addMemory('在極光冬湖碼頭重燃雙燈平息霜鐘守衛，集齊四頁《冬夜紅袍誌》，點亮留給晚歸者的第四盞冬夜燈。');
     save.cleared = true; persist();
     say([
-     '溫暖的金光沿著碼頭兩側星燈匯聚到守冬燈柱上！霜鐘守衛手中的寒霜徹底融解，向湖面點了點頭，化作一陣安靜飄散的雪光。',
-     '碼頭盡頭的第四盞燈轟然點亮，倒映在極光下的冬湖上，替所有晚歸的船照出清晰航道。',
-     '洛恩｜常青枝、十二月二十五日的星光、壁爐長襪裡的匿名心意，還有今晚這盞留給晚歸者的燈……',
-     '伊諾｜原來聖誕節的起源不是某一個人的規定，是好幾個時代的人，在最冷的夜裡一起留給彼此的光啊。',
-     'Bes 慢吞吞從乾屋簷下走出來，把那隻暖呼呼的舊毛線襪推到你的鞋邊，靠著你坐下。'
+     { focus: 'beacon', zoom: 1.85, cast: true, flash: '#ffe9a8', text: '溫暖的金光沿著左右碼頭星燈匯聚到守冬燈柱上！霜鐘守衛手中的寒霜徹底融解，向湖面微微頷首後化作安靜飄散的雪光。' },
+     { focus: 'wide', zoom: 1.0, text: '碼頭盡頭的第四盞燈轟然點亮，與對岸星穹城堡和極光交相輝映，替所有晚歸的船照出清晰航道。' },
+     { focus: 'ron', bubble: ['ron', 'star'], speaker: '洛恩', text: '冬至常青枝、十二月二十五日的星光、聖尼古拉放進壁爐長襪的匿名金幣，還有今晚這盞留給晚歸者的燈……《冬夜紅袍誌》的四頁全都拼回來了。' },
+     { focus: 'lia', bubble: ['lia', 'heart'], speaker: '莉亞', text: '原來聖誕節從來不是單一時代的規定，而是跨越一千六百年，大家在最冷的夜裡層層疊上的溫柔。' },
+     { focus: 'ino', hop: 'ino', bubble: ['ino', 'note'], speaker: '伊諾', text: '這麼說來，只要願意在寒夜替別人留一盞燈、悄悄分享一點暖意——我們每個人都能是那位紅袍送禮人呢！' },
+     { focus: 'player', zoom: 2.05, move: ['bes', state.player.x - 22, state.player.y + 4], sock: true, bubble: ['bes', 'heart'], text: 'Bes 慢吞吞從碼頭木棚的乾屋簷下走過來，把那隻暖烘烘的舊毛線襪輕輕推到你的鞋尖旁，尾巴軟軟搭上你的鞋面。' }
     ], () => showEnding());
    }
   }, 650);
@@ -2160,6 +2278,12 @@
   }
  }
 
+ function hopOffset(id) {
+  const end = state.actorHop[id];
+  if (!end || state.time >= end) return 0;
+  return -Math.round(Math.abs(Math.sin((end - state.time) * 14)) * 5);
+ }
+
  function drawPlayerSprite(x, y, face, dir, walk, castT, pose = null, alpha = 1) {
   const prefix = save.gender === 'girl' ? 'sp_girl_' : 'sp_boy_';
   const [dirKey, flip] = mapDir8(dir, face, false);
@@ -2167,6 +2291,7 @@
   const isSit = pose === 'sit';
   const isFloor = pose === 'floor';
   const isPet = pose === 'pet';
+  const hop = isSit || isFloor ? 0 : hopOffset('player');
 
   let sheetKey = isCast ? (prefix + 'cast') : isFloor ? (prefix + 'floor') : isSit ? (prefix + 'sit') : (walk > 0 ? (prefix + dirKey) : (imgs[prefix + 'idle_' + dirKey]?.naturalWidth ? (prefix + 'idle_' + dirKey) : (prefix + 'idle')));
   const sheet = imgs[sheetKey] || imgs[prefix + 'idle'];
@@ -2176,7 +2301,7 @@
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
   if (alpha >= 0.9 && !isSit) shadow(x, y + 1, isFloor ? 13 : 10, 3.5);
-  ctx.translate(round(x), round(y));
+  ctx.translate(round(x), round(y + hop));
   ctx.scale(drawFlip * 0.94, 0.94);
 
   const isBack = (dir === 'N' || dir === 'NE' || dir === 'NW');
@@ -2215,7 +2340,8 @@
   ctx.imageSmoothingEnabled = false;
   if (!asleep) shadow(x, y + 1, 9, 3);
   if (hover) softPool(x, y - 14, 24, 18, '#66d0ff', 0.34);
-  ctx.translate(round(x), round(y));
+  const hop = asleep ? 0 : hopOffset('bes');
+  ctx.translate(round(x), round(y + hop));
   ctx.scale((asleep ? (face < 0 ? -1 : 1) : flip) * 0.84, 0.84);
   if (sp && sp.naturalWidth) {
    const isStrip = sp.naturalWidth > 64;
@@ -2240,7 +2366,8 @@
   ctx.imageSmoothingEnabled = false;
   shadow(x, y + 1, 11, 3.5);
   if (hover) softPool(x, y - 24, 26, 30, '#66d0ff', 0.32);
-  ctx.translate(round(x), round(y));
+  const hop = hopOffset(npc.id);
+  ctx.translate(round(x), round(y + hop));
   const nat = npc.id === 'lia' ? -1 : 1;
   ctx.scale((face * nat) * 0.96, 0.96);
   if (hdWalk && hdWalk.naturalWidth) {
@@ -2387,15 +2514,37 @@
 
   const p = state.player;
   const pPose = state.sitting ? 'sit' : state.floorSit ? 'floor' : (state.castUntil > state.time ? 'cast' : (state.besAct?.type === 'pet' ? 'pet' : null));
-  const pSortY = state.sitting ? state.sitting.y + 1 : p.y;
+  // Guaranteed strictly above bench when sitting!
+  const pSortY = state.sitting ? state.sitting.y + 12 : p.y;
   drawables.push({ y: pSortY, fn: () => drawPlayerSprite(p.x, p.y, p.face, p.dir, p.walk, 0, pPose) });
 
   if (!save.hold) {
    const asleep = !!state.sitting || (state.floorSit && state.floorSit.besState === 'rest');
-   const cSortY = state.sitting ? state.sitting.y + 1.5 : state.cat.y;
+   const cSortY = state.sitting ? state.sitting.y + 13 : state.cat.y;
    drawables.push({
     y: cSortY,
     fn: () => drawBesSprite(state.cat.x, state.cat.y, state.cat.face, state.cat.dir, state.cat.walk, asleep, state.hoveredId === 'bes')
+   });
+  }
+
+  // Cutscene preview enemies (imps / armors / warden) during pre-battle dialogue!
+  for (const sp of state.stageProps) {
+   drawables.push({
+    y: sp.y,
+    fn: () => drawEnemy({ type: sp.type, x: sp.x, y: sp.y, face: sp.face, walk: sp.walk, r: 26, hp: 1, maxHp: 1, shield: sp.shield, stun: 0, hitFlash: 0, boss: true, atkCd: 2, windup: 0, dashT: 0 })
+   });
+  }
+
+  // Bes's warm old wool sock at the pier finale!
+  if (state.showSockAtFeet && sc.id === 'pier') {
+   drawables.push({
+    y: p.y + 4,
+    fn: () => {
+     const sx = round(p.x - 10), sy = round(p.y - 3);
+     box(sx, sy, 6, 3, '#fff5dc');
+     box(sx + 1, sy + 2, 7, 4, '#c93b42');
+     pixelStar(sx + 4, sy - 3, 1, '#ffe994');
+    }
    });
   }
 
@@ -2473,8 +2622,10 @@
    state.pendingAction = null;
    const l = Math.hypot(kx, ky);
    const vx = (kx / l) * spd * dt, vy = (ky / l) * (spd * 0.74) * dt;
-   p.x = clamp(p.x + vx, sc.walkBounds.minX, sc.walkBounds.maxX);
-   p.y = clamp(p.y + vy, sc.walkBounds.minY, sc.walkBounds.maxY);
+   const nx = clamp(p.x + vx, sc.walkBounds.minX, sc.walkBounds.maxX);
+   const ny = clamp(p.y + vy, sc.walkBounds.minY, sc.walkBounds.maxY);
+   if (!isBlockedByBench(nx, p.y)) p.x = nx;
+   if (!isBlockedByBench(p.x, ny)) p.y = ny;
    p.tx = p.x; p.ty = p.y;
    if (kx) p.face = kx > 0 ? 1 : -1;
    p.dir = dir8(kx, ky, p.dir);
@@ -2485,8 +2636,17 @@
    const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
    if (d > 4) {
     const step = Math.min(d, spd * dt);
-    p.x = clamp(p.x + (dx / d) * step, sc.walkBounds.minX, sc.walkBounds.maxX);
-    p.y = clamp(p.y + (dy / d) * step, sc.walkBounds.minY, sc.walkBounds.maxY);
+    const nx = clamp(p.x + (dx / d) * step, sc.walkBounds.minX, sc.walkBounds.maxX);
+    const ny = clamp(p.y + (dy / d) * step, sc.walkBounds.minY, sc.walkBounds.maxY);
+    if (!isBlockedByBench(nx, ny)) {
+     p.x = nx; p.y = ny;
+    } else if (!isBlockedByBench(nx, p.y)) {
+     p.x = nx;
+    } else if (!isBlockedByBench(p.x, ny)) {
+     p.y = ny;
+    } else {
+     p.y = clamp(p.y + 42 * dt, sc.walkBounds.minY, sc.walkBounds.maxY);
+    }
     if (Math.abs(dx) > 2) p.face = dx > 0 ? 1 : -1;
     p.dir = dir8(dx, dy, p.dir);
     p.walk += dt * 6.5;
@@ -2626,6 +2786,12 @@
  }
 
  function hitTestExplore(x, y) {
+  const sc = currentScene();
+  // Prioritize bench when clicking directly on the wooden seat!
+  if (sc.bench && !state.sitting) {
+   const bHs = visibleHotspots().find(h => h.kind === 'bench');
+   if (bHs && Math.abs(bHs.x - x) <= 38 && y <= bHs.y + 12 && y >= bHs.y - 40) return bHs;
+  }
   if (!save.hold && !state.sitting && dist(x, y + 8, state.cat.x, state.cat.y) < 20) return 'bes';
   const hits = visibleHotspots().filter(hs => {
    const rx = hs.kind === 'bench' ? 38 : hs.kind === 'trigger' ? 38 : 28;
@@ -2772,6 +2938,30 @@
  camBuf.width = W; camBuf.height = H;
  const camCtx = camBuf.getContext('2d');
 
+ function updateTalkActing(dt) {
+  for (let i = state.bubbles.length - 1; i >= 0; i--) {
+   state.bubbles[i].t += dt;
+   if (state.bubbles[i].t >= state.bubbles[i].dur) state.bubbles.splice(i, 1);
+  }
+  for (const sp of state.stageProps) sp.walk += dt * 5;
+  for (let i = state.actorWalks.length - 1; i >= 0; i--) {
+   const aw = state.actorWalks[i];
+   const target = aw.id === 'bes' ? state.cat : (aw.id === 'player' ? state.player : null);
+   if (!target) { state.actorWalks.splice(i, 1); continue; }
+   const dx = aw.tx - target.x, dy = aw.ty - target.y, d = Math.hypot(dx, dy);
+   if (d < 3) {
+    target.walk = 0;
+    state.actorWalks.splice(i, 1);
+   } else {
+    const step = Math.min(d, aw.spd * dt);
+    target.x += (dx / d) * step; target.y += (dy / d) * step;
+    target.face = dx >= 0 ? 1 : -1;
+    target.dir = dir8(dx, dy, target.dir);
+    target.walk += dt * 6;
+   }
+  }
+ }
+
  let lastTs = performance.now();
  function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
@@ -2786,6 +2976,7 @@
 
   if (state.mode === 'explore') updateExplore(dt);
   else if (state.mode === 'battle') updateBattle(dt);
+  else if (state.mode === 'talk' || state.mode === 'intro') updateTalkActing(dt);
 
   // Smooth camera interpolation for cinematic opening zoom-in/out & pan
   const cam = state.camera;
