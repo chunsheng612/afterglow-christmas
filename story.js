@@ -1,7 +1,8 @@
 'use strict';
 
-// 《餘光之城｜冬夜的四盞燈》故事、場景、角色對話與聖誕起源手札資料
-// 遵守世界規則：只使用「星葉微擊」「瞬移」「引光術」，Bes 陪伴不偵察，學習保持隱性並容許試錯。
+// 《餘光之城｜冬夜的四盞燈》故事、場景、紀念品、長椅對話與聖誕起源手札資料
+// 完整保留《餘光之城》互動邏輯：星光指引(M)、三格羅盤、Bes四格輪盤(B)、四分頁背包(J)、長椅同行、雙擊瞬移。
+// 嚴守世界規則：僅使用「星葉微擊」「星步瞬移」「引光術」，Bes 陪伴不偵察，隱性學習並容許試錯。
 
 window.XMAS_DATA = {
  codex: [
@@ -31,62 +32,106 @@ window.XMAS_DATA = {
   }
  ],
 
+ keepsakes: {
+  twig: {
+   icon: 'item_twig',
+   name: '冬至常青枝',
+   detail: '從紅歪帽搗蛋鬼手裡奪回的北林冷杉與冬青枝，帶著微苦清香的松脂味。'
+  },
+  prismPin: {
+   icon: 'item_prismPin',
+   name: '伯利恆星曆片',
+   detail: '莉亞親手抄錄的西元四世紀羅馬冬至星曆書籤，逆光看能瞧見十二月二十五日的細小星印。'
+  },
+  wrap: {
+   icon: 'item_wrap',
+   name: '壁爐橘香小布包',
+   detail: '柚婆塞進毛線襪口的小橘子與肉桂包，像聖尼古拉悄悄留下的暖心金幣。'
+  },
+  boatFlag: {
+   icon: 'item_boatFlag',
+   name: '守冬號誌燈牌',
+   detail: '點亮冬夜第四盞燈後，碼頭留下的黃銅航標小牌，刻著一條替晚歸者照亮的航道。'
+  }
+ },
+
+ benchChats: {
+  courtyard: {
+   visitor: 'ino',
+   lines: [
+    '伊諾走過來靠在長椅旁，哈出一口白霧。',
+    '伊諾｜坐一下也好。平常在鐘樓忙著抄譜，很少這樣單純看雪。',
+    '伊諾｜你看 Bes，只要不踩進深雪裡，牠倒是很享受吹冬風嘛。'
+   ]
+  },
+  pier: {
+   visitor: 'ron',
+   lines: [
+    '洛恩輕步走到長椅邊，望著極光下的冬湖水面。',
+    '洛恩｜我家那頭的水道冬天常結薄冰，所以只要看到岸上有燈亮著，心裡就會踏實一點。',
+    '洛恩｜謝謝你今晚一直陪著大家把這四盞燈點起來。'
+   ]
+  }
+ },
+
  scenes: [
   {
    id: 'courtyard',
-   title: '第一幕｜雪夜中庭',
-   goalBefore: '在中庭看看冷杉花環，和洛恩、伊諾聊聊冬夜的由來',
-   goalReady: '和伊諾或洛恩談完後，點選「中庭冷杉樹」一起掛上最後一束常青枝',
-   goalAfter: '常青燈火亮起來了！往右方「星光大廳拱門」前進',
+   title: '雪夜中庭',
+   chapter: '第一幕 · 12/24 18:10',
+   goalBefore: '在中庭看看拱門花環，和洛恩、伊諾聊聊冬夜的由來',
+   goalReady: '靠近「中庭冷杉樹」，掛上最後一束常青枝',
+   goalAfter: '常青燈火已點亮！往右方「星光大廳拱門」前進',
    bg: { atlas: 'winter_atlas', qx: 1, qy: 0 },
    walkBounds: { minX: 48, maxX: 592, minY: 248, maxY: 332 },
    spawn: { x: 130, y: 294 },
    besSpot: { x: 96, y: 300, dryNote: 'Bes 嫌雪濕，乖乖踩在掃淨的石階邊甩了甩前爪。' },
    snow: true,
-   lampsLitPos: [{ x: 432, y: 214 }, { x: 506, y: 214 }],
+   bench: { x: 196, y: 266 },
    npcs: [
-    { id: 'ron', name: '洛恩', x: 256, y: 282, face: -1 },
-    { id: 'ino', name: '伊諾', x: 356, y: 286, face: -1 }
+    { id: 'ron', name: '洛恩', x: 274, y: 282, face: -1 },
+    { id: 'ino', name: '伊諾', x: 368, y: 286, face: -1 }
    ],
    hotspots: [
-    { id: 'wreath', label: '拱門冬青花環', x: 530, y: 222, kind: 'prop', targetUntil: 'seenWreath' },
-    { id: 'ron', label: '洛恩', x: 256, y: 282, kind: 'npc', targetUntil: 'talkedRon' },
-    { id: 'ino', label: '伊諾', x: 356, y: 286, kind: 'npc', targetUntil: 'talkedIno' },
-    { id: 'tree', label: '中庭冷杉樹', x: 454, y: 258, kind: 'trigger', targetAfter: 'talkedRon' },
-    { id: 'bes', label: 'Bes', x: 96, y: 300, kind: 'bes' },
-    { id: 'toHall', label: '前往星光大廳 →', x: 576, y: 292, kind: 'exit', showWhen: 'lamp0' }
+    { id: 'bench', label: '雪邊長椅', x: 196, y: 266, kind: 'bench', h: 28 },
+    { id: 'wreath', label: '拱門冬青花環', x: 530, y: 222, kind: 'prop', h: 52, targetUntil: 'seenWreath' },
+    { id: 'ron', label: '洛恩', x: 274, y: 282, kind: 'npc', h: 54, targetUntil: 'talkedRon' },
+    { id: 'ino', label: '伊諾', x: 368, y: 286, kind: 'npc', h: 54, targetUntil: 'talkedIno' },
+    { id: 'tree', label: '中庭冷杉樹', x: 454, y: 258, kind: 'trigger', h: 60, targetAfter: 'talkedRon' },
+    { id: 'toHall', label: '前往星光大廳 →', x: 578, y: 292, kind: 'exit', h: 48, showWhen: 'lamp0' }
    ]
   },
   {
    id: 'hall',
-   title: '第二幕｜星光大廳',
-   goalBefore: '看看星辰儀與莉亞攤開的舊曆書，找出十二月二十五日的由來',
-   goalReady: '和莉亞核對完舊曆書後，靠近「星辰儀底座」替它引光解凍',
+   title: '星光大廳',
+   chapter: '第二幕 · 12/24 18:45',
+   goalBefore: '看看舊曆書與星辰儀，和莉亞聊聊十二月二十五日的由來',
+   goalReady: '靠近「星辰儀底座」，替它引光解凍',
    goalAfter: '伯利恆星光重亮！往右方「暖爐廚房側門」找柚婆喝碗熱湯',
    bg: { image: 'hall' },
    walkBounds: { minX: 56, maxX: 584, minY: 238, maxY: 334 },
    spawn: { x: 112, y: 294 },
-   besSpot: { x: 84, y: 268, dryNote: 'Bes 一進大廳就貼在左側壁爐前的紅地毯上打呼。' },
+   besSpot: { x: 84, y: 272, dryNote: 'Bes 一進大廳就貼在左側壁爐前的紅地毯上打呼。' },
    snow: false,
    npcs: [
     { id: 'lia', name: '莉亞', x: 266, y: 274, face: 1 },
     { id: 'ino', name: '伊諾', x: 432, y: 282, face: -1 }
    ],
    hotspots: [
-    { id: 'almanac', label: '舊曆書抄本', x: 210, y: 264, kind: 'prop', targetUntil: 'seenAlmanac' },
-    { id: 'lia', label: '莉亞', x: 266, y: 274, kind: 'npc', targetUntil: 'talkedLia' },
-    { id: 'inoHall', label: '伊諾與琴盒', x: 432, y: 282, kind: 'npc', targetUntil: 'talkedInoHall' },
-    { id: 'orrery', label: '星辰儀底座', x: 320, y: 226, kind: 'trigger', targetAfter: 'talkedLia' },
-    { id: 'bes', label: 'Bes（烤火中）', x: 84, y: 268, kind: 'bes' },
-    { id: 'toKitchen', label: '前往暖爐廚房 →', x: 576, y: 292, kind: 'exit', showWhen: 'lamp1' }
+    { id: 'almanac', label: '舊曆書抄本', x: 210, y: 264, kind: 'prop', h: 36, targetUntil: 'seenAlmanac' },
+    { id: 'lia', label: '莉亞', x: 266, y: 274, kind: 'npc', h: 54, targetUntil: 'talkedLia' },
+    { id: 'inoHall', label: '伊諾與琴盒', x: 432, y: 282, kind: 'npc', h: 54, targetUntil: 'talkedInoHall' },
+    { id: 'orrery', label: '星辰儀底座', x: 320, y: 226, kind: 'trigger', h: 66, targetAfter: 'talkedLia' },
+    { id: 'toKitchen', label: '前往暖爐廚房 →', x: 576, y: 292, kind: 'exit', h: 48, showWhen: 'lamp1' }
    ]
   },
   {
    id: 'kitchen',
-   title: '第三幕｜暖爐廚房',
-   goalBefore: '看看壁爐邊晾著的毛線襪，並和柚婆聊聊這份冬夜點心',
-   goalReady: '喝碗熱湯、寫一張冬夜祝福小卡，就能出發去極光碼頭！',
-   goalAfter: '暖身完畢！從右方「前往極光碼頭 →」赴最後一盞燈的約定',
+   title: '暖爐廚房',
+   chapter: '第三幕 · 12/24 19:20',
+   goalBefore: '看看壁爐上掛著的毛線襪，和柚婆聊聊這份冬夜點心',
+   goalReady: '點選「冬夜祝福字條」，留下一句心意放進壁爐長襪',
+   goalAfter: '暖身完畢！從右方「前往極光碼頭 →」赴第四盞燈的約定',
    bg: { atlas: 'winter_atlas', qx: 1, qy: 1 },
    walkBounds: { minX: 58, maxX: 586, minY: 254, maxY: 336 },
    spawn: { x: 114, y: 300 },
@@ -98,35 +143,36 @@ window.XMAS_DATA = {
     { id: 'ron', name: '洛恩', x: 512, y: 296, face: -1 }
    ],
    hotspots: [
-    { id: 'stocking', label: '壁爐毛線襪', x: 318, y: 174, kind: 'prop', targetUntil: 'seenStocking' },
-    { id: 'chef', label: '柚婆與熱湯鍋', x: 246, y: 276, kind: 'npc', targetUntil: 'talkedChef' },
-    { id: 'friendsKitchen', label: '莉亞與洛恩', x: 472, y: 288, kind: 'npc', targetUntil: 'talkedKitchenFriends' },
-    { id: 'cardTable', label: '冬夜祝福字條', x: 170, y: 286, kind: 'trigger', targetAfter: 'talkedChef' },
-    { id: 'bes', label: 'Bes（暖石旁）', x: 320, y: 278, kind: 'bes' },
-    { id: 'toPier', label: '前往極光碼頭 →', x: 576, y: 302, kind: 'exit', showWhen: 'lamp2' }
+    { id: 'stocking', label: '壁爐毛線襪', x: 318, y: 174, kind: 'prop', h: 36, targetUntil: 'seenStocking' },
+    { id: 'chef', label: '柚婆與熱湯鍋', x: 246, y: 276, kind: 'npc', h: 54, targetUntil: 'talkedChef' },
+    { id: 'friendsKitchen', label: '莉亞與洛恩', x: 472, y: 288, kind: 'npc', h: 54, targetUntil: 'talkedKitchenFriends' },
+    { id: 'cardTable', label: '冬夜祝福字條', x: 172, y: 286, kind: 'trigger', h: 38, targetAfter: 'talkedChef' },
+    { id: 'toPier', label: '前往極光碼頭 →', x: 576, y: 302, kind: 'exit', h: 48, showWhen: 'lamp2' }
    ]
   },
   {
    id: 'pier',
-   title: '第四幕｜極光冬湖碼頭',
-   goalBefore: '碼頭盡頭的守冬號誌燈結霜了！和同伴確認狀況，準備平息霜鐘守衛',
-   goalReady: '點選「結霜的守冬燈柱」，為晚歸的船點亮第四盞燈',
-   goalAfter: '冬夜的四盞燈全都亮起來了！點選「與大家合影」留下今夜的紀念',
+   title: '極光冬湖碼頭',
+   chapter: '第四幕 · 12/24 20:00',
+   goalBefore: '和碼頭上的同伴聊聊，確認守冬號誌燈的狀況',
+   goalReady: '點選「結霜的守冬燈柱」，平息霜鐘守衛並點亮第四盞燈',
+   goalAfter: '冬夜四盞燈全都亮了！點選「留下冬夜紀念」合影留念',
    bg: { atlas: 'winter_atlas', qx: 0, qy: 1 },
    walkBounds: { minX: 48, maxX: 592, minY: 256, maxY: 336 },
    spawn: { x: 112, y: 298 },
    besSpot: { x: 76, y: 286, dryNote: 'Bes 躲在碼頭木棚的乾屋簷下，只探出半個腦袋望著湖上的極光。' },
    snow: true,
+   bench: { x: 158, y: 274 },
    npcs: [
-    { id: 'ino', name: '伊諾', x: 214, y: 294, face: 1 },
-    { id: 'lia', name: '莉亞', x: 278, y: 304, face: 1 },
-    { id: 'ron', name: '洛恩', x: 344, y: 292, face: 1 }
+    { id: 'ino', name: '伊諾', x: 236, y: 294, face: 1 },
+    { id: 'lia', name: '莉亞', x: 296, y: 304, face: 1 },
+    { id: 'ron', name: '洛恩', x: 356, y: 292, face: 1 }
    ],
    hotspots: [
-    { id: 'pierTeam', label: '碼頭上的同伴', x: 268, y: 296, kind: 'npc', targetUntil: 'talkedPier' },
-    { id: 'beacon', label: '結霜的守冬燈柱', x: 488, y: 270, kind: 'trigger', targetAfter: 'talkedPier' },
-    { id: 'bes', label: 'Bes（乾屋簷下）', x: 76, y: 286, kind: 'bes' },
-    { id: 'finalePhoto', label: '✦ 與大家留下冬夜紀念', x: 468, y: 296, kind: 'exit', showWhen: 'lamp3' }
+    { id: 'bench', label: '碼頭長椅', x: 158, y: 274, kind: 'bench', h: 28 },
+    { id: 'pierTeam', label: '碼頭上的同伴', x: 290, y: 296, kind: 'npc', h: 54, targetUntil: 'talkedPier' },
+    { id: 'beacon', label: '結霜的守冬燈柱', x: 488, y: 270, kind: 'trigger', h: 60, targetAfter: 'talkedPier' },
+    { id: 'finalePhoto', label: '✦ 與大家留下冬夜紀念', x: 468, y: 298, kind: 'exit', h: 48, showWhen: 'lamp3' }
    ]
   }
  ]

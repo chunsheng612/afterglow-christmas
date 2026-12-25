@@ -9,27 +9,34 @@
  const hudEl = $('hud');
  const battleHudEl = $('battleHud');
  const modalEl = $('modal');
+ const receiptEl = $('receipt');
  const toastEl = $('toast');
 
  const W = 640, H = 360, PI = Math.PI;
+ const ink = '#241d33';
  const round = Math.round;
  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
- const SAVE_KEY = 'afterglow_xmas_v1';
+ const SAVE_KEY = 'afterglow_xmas_v2';
 
  // ---- Asset Preloader ----
  const ASSET_NAMES = [
   'winter_atlas', 'hall',
   'portrait_boy', 'portrait_girl', 'portrait_bes', 'portrait_ino', 'portrait_lia', 'portrait_ron', 'portrait_chef',
-  'sp_boy_idle', 'sp_boy_idle_e', 'sp_boy_idle_s', 'sp_boy_e', 'sp_boy_cast',
-  'sp_girl_idle', 'sp_girl_idle_e', 'sp_girl_idle_s', 'sp_girl_e', 'sp_girl_cast',
-  'sp_hd_bes_walk', 'sp_bes_idle', 'sp_bes_hold',
+  'sp_boy_idle', 'sp_boy_idle_s', 'sp_boy_idle_e', 'sp_boy_idle_ne', 'sp_boy_idle_n',
+  'sp_boy_s', 'sp_boy_se', 'sp_boy_e', 'sp_boy_ne', 'sp_boy_n', 'sp_boy_cast', 'sp_boy_sit', 'sp_boy_floor',
+  'sp_girl_idle', 'sp_girl_idle_s', 'sp_girl_idle_e', 'sp_girl_idle_ne', 'sp_girl_idle_n',
+  'sp_girl_s', 'sp_girl_se', 'sp_girl_e', 'sp_girl_ne', 'sp_girl_n', 'sp_girl_cast', 'sp_girl_sit', 'sp_girl_floor',
+  'sp_bes_idle', 'sp_bes_idle_s', 'sp_bes_idle_e', 'sp_bes_idle_ne', 'sp_bes_idle_n',
+  'sp_bes_s', 'sp_bes_se', 'sp_bes_e', 'sp_bes_ne', 'sp_bes_n', 'sp_bes_hold', 'sp_hd_bes_walk',
   'sp_hd_ino_walk', 'sp_hd_lia_walk', 'sp_hd_ron_walk',
   'npc_ino', 'npc_lia', 'npc_ron', 'npc_chef', 'sp_npc_chef_walk',
   'sp_imp_run', 'sp_armor_shield_walk', 'sp_armor_shield_dash', 'sp_armor_lance_walk', 'sp_armor_lance_attack',
   'sp_armor_warden_walk', 'sp_armor_warden_attack', 'sp_clock_bird',
   'fx_spell_burst', 'fx_floating_candles', 'fx_wisp', 'fx_rune_circle', 'fx_crystal_aura',
-  'prop_lantern_warm', 'prop_soup_bowl', 'prop_lamp'
+  'prop_bench', 'prop_lantern_warm', 'prop_soup_bowl', 'prop_lamp',
+  'ui_icon_cast', 'ui_icon_bag', 'ui_icon_bes', 'skill_leaf', 'skill_blink', 'skill_ray', 'skill_guide',
+  'item_twig', 'item_prismPin', 'item_wrap', 'item_boatFlag', 'item_charm', 'item_cookie', 'item_light'
  ];
  const imgs = {};
  for (const name of ASSET_NAMES) {
@@ -54,62 +61,55 @@
   return audioCtx;
  }
 
- function tone(freq, dur = 0.12, vol = 0.04, type = 'triangle', slideTo = null) {
+ function tone(freq, dur = 0.14, vol = 0.036, type = 'triangle', slideTo = null, delay = 0) {
   const ac = ensureAudio();
   if (!ac) return;
-  const now = ac.currentTime;
+  const now = ac.currentTime + delay;
   const osc = ac.createOscillator();
   const gain = ac.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
   if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+  gain.gain.linearRampToValueAtTime(vol, now + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
   osc.connect(gain);
   gain.connect(ac.destination);
   osc.start(now);
-  osc.stop(now + dur + 0.02);
+  osc.stop(now + dur + 0.025);
  }
 
  const SFX = {
-  click() { tone(520, 0.06, 0.025, 'sine', 660); },
-  talk() { tone(420 + Math.random() * 80, 0.045, 0.015, 'triangle'); },
+  click() { tone(560, 0.07, 0.022, 'sine', 680); },
+  talk() { tone(392 + Math.random() * 50, 0.08, 0.014, 'sine'); },
+  starlight() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.4, 0.03, 'sine', null, i * 0.07)); },
   leaf() { tone(620, 0.11, 0.032, 'triangle', 980); },
-  blink() { tone(440, 0.14, 0.036, 'sine', 880); setTimeout(() => tone(990, 0.1, 0.024, 'sine'), 45); },
-  ray() { tone(523.25, 0.24, 0.04, 'sine', 784); setTimeout(() => tone(1046.5, 0.28, 0.032, 'triangle'), 65); },
+  blink() { tone(440, 0.14, 0.036, 'sine', 880); tone(990, 0.11, 0.024, 'sine', null, 0.05); },
+  ray() { tone(523.25, 0.24, 0.04, 'sine', 784); tone(1046.5, 0.28, 0.032, 'triangle', null, 0.065); },
   hit() { tone(240, 0.1, 0.04, 'square', 130); },
   clink() { tone(920, 0.09, 0.03, 'square', 640); },
-  breakShield() { tone(587, 0.14, 0.045, 'triangle', 1174); setTimeout(() => tone(880, 0.2, 0.035, 'sine'), 70); },
+  breakShield() { tone(587, 0.14, 0.045, 'triangle', 1174); tone(880, 0.2, 0.035, 'sine', null, 0.07); },
   hurt() { tone(165, 0.2, 0.05, 'sawtooth', 92); },
-  purr() { tone(135, 0.24, 0.022, 'sine', 120); },
-  lamp() {
-   [523.25, 659.25, 783.99, 1046.5].forEach((n, i) =>
-    setTimeout(() => tone(n, 0.26, 0.036, 'triangle'), i * 85)
-   );
-  },
-  win() {
-   [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) =>
-    setTimeout(() => tone(n, 0.34, 0.04, 'triangle'), i * 105)
-   );
-  }
+  purr() { tone(587, 0.16, 0.024, 'sine'); tone(784, 0.22, 0.02, 'sine', null, 0.12); },
+  reward() { [440, 554, 659, 880].forEach((f, i) => tone(f, 0.5, 0.038, 'triangle', null, i * 0.1)); },
+  lamp() { [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, 0.26, 0.036, 'triangle', null, i * 0.085)); },
+  win() { [523.25, 659.25, 783.99, 987.77, 1046.5].forEach((n, i) => tone(n, 0.34, 0.04, 'triangle', null, i * 0.105)); }
  };
 
- // Gentle winter music-box loop
  const MELODY_CALM = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 392.00, 440.00, 523.25, 659.25, 587.33, 523.25, 0, 392.00, 0];
  const MELODY_FIGHT = [523.25, 587.33, 659.25, 783.99, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33, 523.25, 659.25, 587.33, 493.88, 523.25, 0];
 
  function tickBgm(dt) {
-  if (muted || !audioCtx || audioCtx.state !== 'running') return;
+  if (muted || !audioCtx || audioCtx.state !== 'running' || document.hidden) return;
   if (state.mode === 'title') return;
-  const tempo = state.mode === 'battle' ? 0.34 : 0.62;
+  const tempo = state.mode === 'battle' ? 0.34 : 0.58;
   bgmTimer += dt;
   if (bgmTimer >= tempo) {
    bgmTimer -= tempo;
    const seq = state.mode === 'battle' ? MELODY_FIGHT : MELODY_CALM;
    const note = seq[bgmStep % seq.length];
    bgmStep++;
-   if (note > 0) tone(note, tempo * 0.88, state.mode === 'battle' ? 0.015 : 0.012, 'sine');
+   if (note > 0) tone(note, tempo * 0.88, state.mode === 'battle' ? 0.014 : 0.011, 'sine');
   }
  }
 
@@ -119,9 +119,17 @@
    gender: 'boy',
    sceneIdx: 0,
    easyMode: false,
+   tags: false, // Clean hover-only tags by default (matching 04_遊戲!), toggleable in menu
+   hold: false, // Holding Bes in arms
+   pet: 0,
+   mp: 10,
+   mpCur: 10,
    blessingTo: '',
    blessingText: '願今夜走在雪裡的人，都能看見一盞替自己留著的燈。',
    flags: {},
+   items: {}, // { id: [name, detail, location] }
+   mem: [],   // Chronological journey memories
+   tech: { leaf: 0, blink: 0, ray: 0 }, // Skill mastery counters
    codex: [],
    lamps: [false, false, false, false],
    cleared: false
@@ -130,13 +138,16 @@
 
  function loadSave() {
   try {
-   const raw = localStorage.getItem(SAVE_KEY);
+   const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('afterglow_xmas_v1');
    if (!raw) return defaultSave();
-   const parsed = JSON.parse(raw);
-   return Object.assign(defaultSave(), parsed, {
-    flags: Object.assign({}, parsed.flags || {}),
-    codex: Array.isArray(parsed.codex) ? parsed.codex : [],
-    lamps: Array.isArray(parsed.lamps) && parsed.lamps.length === 4 ? parsed.lamps : [false, false, false, false]
+   const p = JSON.parse(raw);
+   return Object.assign(defaultSave(), p, {
+    flags: Object.assign({}, p.flags || {}),
+    items: Object.assign({}, p.items || {}),
+    tech: Object.assign({ leaf: 0, blink: 0, ray: 0 }, p.tech || {}),
+    mem: Array.isArray(p.mem) ? p.mem : [],
+    codex: Array.isArray(p.codex) ? p.codex : [],
+    lamps: Array.isArray(p.lamps) && p.lamps.length === 4 ? p.lamps : [false, false, false, false]
    });
   } catch {
    return defaultSave();
@@ -152,47 +163,145 @@
   mode: 'title', // title | explore | talk | battle | modal | ending
   time: 0,
   toastUntil: 0,
+  receiptUntil: 0,
+  guideUntil: 0, // Starlight sense (M) timer
+  castUntil: 0,
   keys: {},
-  hoveredHotspot: null,
-  player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, walk: 0, castT: 0 },
-  bes: { x: 96, y: 300, tx: 96, ty: 300, face: 1, walk: 0, heartT: 0 },
+  hoveredId: null,
+  near: null,
+  player: { x: 130, y: 294, tx: 130, ty: 294, face: 1, dir: 'SE', back: false, walk: 0, castT: 0 },
+  cat: { x: 102, y: 298, tx: 102, ty: 298, face: 1, dir: 'SE', back: false, walk: 0 },
+  sitting: null,   // { x, y } when sitting on a bench
+  floorSit: null,  // { x, y, besState, besTimer, besTarget, bubbleTimer } when sitting with Bes
+  besAct: null,    // { type: 'pet'|'think', until, stage }
+  benchVisit: null,// { id, state, timer, x, y, homeX, homeY, tx, ty, face, walk }
   pendingAction: null,
   talkQueue: [],
   talkDone: null,
   talkChoices: null,
   battle: null,
+  lastFloorTap: { t: 0, x: 0, y: 0 }, // For double-click/double-tap Blink!
+  wisp: null,      // { sx, sy, tx, ty, t, dur } Starlight guiding wisp
+  bubbles: [],     // Floating pixel expression bubbles
   particles: [],
   snow: Array.from({ length: 68 }, () => ({
-   x: Math.random() * W,
-   y: Math.random() * H,
+   x: Math.random() * W, y: Math.random() * H,
    r: Math.random() < 0.35 ? 2 : 1,
-   vy: 14 + Math.random() * 22,
-   vx: -6 + Math.random() * 14,
+   vy: 14 + Math.random() * 22, vx: -6 + Math.random() * 14,
    phase: Math.random() * PI * 2
   })),
   screenShake: 0,
   flashAlpha: 0,
-  flashCol: '#fff2c2'
+  flashCol: '#fff2c2',
+  lastLabelsHtml: ''
  };
 
- // ---- Helpers ----
+ // ---- Direction & Geometry Helpers (ported from 04_遊戲) ----
+ function dir8(dx, dy, cur = 'SE') {
+  if (!dx && !dy) return cur;
+  const d = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+  return d[(Math.round(Math.atan2(dy, dx) / (PI / 4)) + 8) % 8];
+ }
+
+ function mapDir8(dir, face, back) {
+  const d = dir || (back ? 'N' : (face < 0 ? 'W' : 'E'));
+  const tbl = {
+   S: ['s', 1], SE: ['se', 1], SW: ['se', -1],
+   E: ['e', 1], W: ['e', -1],
+   NE: ['ne', 1], NW: ['ne', -1], N: ['n', 1]
+  };
+  return tbl[d] || ['se', face < 0 ? -1 : 1];
+ }
+
  function currentScene() {
   return DATA.scenes[save.sceneIdx] || DATA.scenes[0];
  }
 
- function toast(msg, sec = 2.6) {
+ function currentGoal() {
+  const sc = currentScene();
+  const idx = save.sceneIdx;
+  if (save.lamps[idx]) {
+   const exitHs = sc.hotspots.find(h => h.kind === 'exit');
+   return [exitHs ? exitHs.id : null, sc.goalAfter];
+  }
+  if (sc.id === 'courtyard') {
+   if (!save.flags.seenWreath) return ['wreath', '看看拱門上的冬青花環，認識冬至與常青枝'];
+   if (!save.flags.talkedRon) return ['ron', '和洛恩聊聊常青樹的由來'];
+   return ['tree', sc.goalReady];
+  }
+  if (sc.id === 'hall') {
+   if (!save.flags.seenAlmanac) return ['almanac', '翻看桌上的舊曆書抄本'];
+   if (!save.flags.talkedLia) return ['lia', '和莉亞核對十二月二十五日的由來'];
+   return ['orrery', sc.goalReady];
+  }
+  if (sc.id === 'kitchen') {
+   if (!save.flags.seenStocking) return ['stocking', '看看壁爐上方掛著的毛線襪'];
+   if (!save.flags.talkedChef) return ['chef', '向柚婆討碗熱湯，聽聽聖尼古拉的故事'];
+   return ['cardTable', sc.goalReady];
+  }
+  if (sc.id === 'pier') {
+   if (!save.flags.talkedPier) return ['pierTeam', '和碼頭上的同伴確認號誌燈狀況'];
+   return ['beacon', sc.goalReady];
+  }
+  return [null, sc.goalBefore];
+ }
+
+ function visibleHotspots() {
+  const sc = currentScene();
+  return sc.hotspots.filter(hs => {
+   if (hs.showWhen) {
+    const idx = Number(hs.showWhen.replace('lamp', ''));
+    if (!save.lamps[idx]) return false;
+   }
+   if (state.sitting && hs.kind === 'bench') return false;
+   return true;
+  });
+ }
+
+ // ---- Feedback & Rewards ----
+ function toast(msg, sec = 2.8) {
   toastEl.textContent = msg;
   toastEl.style.opacity = '1';
   state.toastUntil = state.time + sec;
+ }
+
+ function showReceipt(text) {
+  receiptEl.textContent = text;
+  receiptEl.hidden = false;
+  state.receiptUntil = state.time + 3.8;
+ }
+
+ function addBubble(target, kind = 'heart', dur = 1.75, ox = 0, oy = 0) {
+  state.bubbles.push({ target, kind, t: 0, dur, ox, oy });
+  if (state.bubbles.length > 12) state.bubbles.shift();
+ }
+
+ function addMemory(text) {
+  if (!save.mem.includes(text)) {
+   save.mem.push(text);
+   persist();
+  }
+ }
+
+ function grantKeepsake(id) {
+  if (save.items[id]) return;
+  const def = DATA.keepsakes[id];
+  if (!def) return;
+  save.items[id] = [def.name, def.detail, currentScene().title];
+  persist();
+  SFX.reward();
+  spawnBurst(state.player.x, state.player.y - 20, '#ffe694', 14);
+  showReceipt('✦ ' + def.name + '　已收入口袋');
+  renderHud();
  }
 
  function unlockCodex(id) {
   if (!save.codex.includes(id)) {
    save.codex.push(id);
    const entry = DATA.codex.find(c => c.id === id);
-   if (entry) toast('冬夜手札新增：' + entry.title, 3.2);
+   if (entry) toast('冬夜起源手札新增：' + entry.title, 3.2);
    persist();
-   refreshHud();
+   renderHud();
   }
  }
 
@@ -201,8 +310,16 @@
    save.lamps[idx] = true;
    SFX.lamp();
    persist();
-   refreshHud();
+   renderHud();
   }
+ }
+
+ function earnTech(k) {
+  save.tech[k] = Math.min(99, (save.tech[k] || 0) + 1);
+ }
+
+ function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
  }
 
  function speakerPortrait(name) {
@@ -218,14 +335,63 @@
   return key ? 'assets/' + key + '.png' : null;
  }
 
- // ---- Modal & Dialogue System ----
+ // ---- Starlight Sense (M / Wand Wheel) ----
+ function castStarlight() {
+  if (state.mode !== 'explore') return;
+  ensureAudio();
+  standUp();
+  state.pendingAction = null;
+  state.player.tx = state.player.x;
+  state.player.ty = state.player.y;
+  state.guideUntil = state.time + 2.7;
+  state.castUntil = state.time + 1.0;
+  spawnBurst(state.player.x, state.player.y - 22, '#9cf0ff', 14);
+  SFX.starlight();
+
+  const [goalId, goalTxt] = currentGoal();
+  const targetObj = visibleHotspots().find(h => h.id === goalId);
+  if (targetObj) {
+   state.wisp = {
+    sx: state.player.x, sy: state.player.y - 24,
+    tx: targetObj.x, ty: targetObj.y - 24,
+    t: 0, dur: 1.55
+   };
+  }
+  toast('✧ ' + goalTxt, 3.0);
+  renderHud();
+ }
+
+ function standUp() {
+  if (state.sitting) {
+   state.sitting = null;
+   if (state.benchVisit && state.benchVisit.state !== 'returning') {
+    state.benchVisit.state = 'returning';
+   }
+  }
+  state.floorSit = null;
+  state.besAct = null;
+ }
+
+ // ---- Modal & Dialogue ----
  function closeModal() {
   modalEl.innerHTML = '';
   modalEl.className = '';
+  modalEl.onclick = null;
+ }
+
+ function resumeExplore() {
+  closeModal();
+  battleHudEl.hidden = true;
+  hudEl.hidden = false;
+  labelsEl.hidden = false;
+  state.mode = 'explore';
+  renderHud();
  }
 
  function say(lines, onDone = null, choices = null) {
   state.mode = 'talk';
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
   state.talkQueue = lines.slice();
   state.talkDone = onDone;
   state.talkChoices = choices;
@@ -241,10 +407,9 @@
    if (state.battle) {
     state.mode = 'battle';
     battleHudEl.hidden = false;
-   } else if (state.mode === 'talk') {
-    state.mode = 'explore';
+   } else {
+    resumeExplore();
    }
-   refreshHud();
    if (cb) cb();
    return;
   }
@@ -262,11 +427,11 @@
   modalEl.innerHTML = `
    <div class="dialog${portrait ? ' hasPortrait' : ''}" id="dlgBox">
     ${portrait ? `<img class="dlgPortrait" src="${portrait}" alt="${speaker}">` : ''}
-    ${speaker ? `<h3>${speaker}</h3>` : ''}
+    ${speaker ? `<h3>${escapeHtml(speaker)}</h3>` : `<h3>✦　${escapeHtml(currentScene().title)}</h3>`}
     <p>${escapeHtml(text)}</p>
     ${hasChoices
      ? `<div class="choices">${state.talkChoices.map((ch, i) => `<button data-ch="${i}" class="${ch.main ? 'main' : ''}">${escapeHtml(ch.label)}</button>`).join('')}</div>`
-     : `<span class="more">點擊繼續 ▾</span>`
+     : `<span class="more">點擊對話框或按空白鍵 ▾</span>`
     }
    </div>
   `;
@@ -280,22 +445,12 @@
      state.talkChoices = null;
      closeModal();
      if (ch && ch.action) ch.action();
-     else {
-      state.mode = 'explore';
-      refreshHud();
-     }
+     else resumeExplore();
     };
    });
   } else {
-   $('dlgBox').onclick = () => {
-    SFX.click();
-    renderNextLine();
-   };
+   $('dlgBox').onclick = () => { SFX.click(); renderNextLine(); };
   }
- }
-
- function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
  }
 
  // ---- Title Screen ----
@@ -305,6 +460,7 @@
   hudEl.hidden = true;
   labelsEl.hidden = true;
   battleHudEl.hidden = true;
+  receiptEl.hidden = true;
   const hasProgress = save.lamps.some(Boolean) || Object.keys(save.flags).length > 0;
   modalEl.className = 'title';
   modalEl.innerHTML = `
@@ -312,7 +468,7 @@
     <div class="badge">餘光之城 · 聖誕特別番外</div>
     <h1>冬夜的四盞燈</h1>
     <div class="subtitle">與短腳貓 Bes 一起尋回聖誕節的起源星光</div>
-    <p class="lead">大雪落下星穹魔法學院的冬假前夜。和伊諾、莉亞、洛恩、柚婆與 Bes 走過四處暖燈，在輕快的像素小戰鬥裡，拼出聖誕節跨越千年的起源故事（約 10 分鐘）。</p>
+    <p class="lead">大雪落下星穹魔法學院的冬假前夜。沿用熟悉的羅盤操作、Bes 陪伴互動與星光指引，在四幕冬夜故事與三場輕戰鬥裡，拼出聖誕節跨越千年的起源（約 10 分鐘）。</p>
     <div class="genderPick">
      <button class="genderBtn ${save.gender === 'boy' ? 'selected' : ''}" id="pickBoy">
       <img src="assets/portrait_boy.png" alt="男主角"> 紅圍巾學徒（男）
@@ -322,26 +478,22 @@
      </button>
     </div>
     <div class="actions">
-     ${hasProgress ? `<button class="main" id="btnContinue">繼續冬夜旅程</button>` : ''}
-     <button class="${hasProgress ? '' : 'main'}" id="btnNew">${hasProgress ? '重新開始' : '踏入雪夜中庭'}</button>
+     ${hasProgress ? `<button class="main" id="btnContinue">繼續冬夜旅程 ›</button>` : ''}
+     <button class="${hasProgress ? '' : 'main'}" id="btnNew">${hasProgress ? '重新開始' : '踏入雪夜中庭 ›'}</button>
      <button id="btnEasy">${save.easyMode ? '輕鬆模式：開 ♥×8' : '標準模式 ♥×5'}</button>
     </div>
-    <div class="foot">僅使用學院既有術法：星葉微擊 · 瞬移 · 引光術　｜　支援鍵盤、滑鼠與手機觸控</div>
+    <div class="foot">M 星光指引 · B 陪 Bes · J 旅途背包 · E 互動 · 戰鬥支援雙擊地面瞬移</div>
    </div>
   `;
   $('pickBoy').onclick = () => { ensureAudio(); SFX.click(); save.gender = 'boy'; persist(); showTitle(); };
   $('pickGirl').onclick = () => { ensureAudio(); SFX.click(); save.gender = 'girl'; persist(); showTitle(); };
   $('btnEasy').onclick = () => { ensureAudio(); SFX.click(); save.easyMode = !save.easyMode; persist(); showTitle(); };
   if ($('btnContinue')) {
-   $('btnContinue').onclick = () => {
-    ensureAudio(); SFX.click();
-    enterScene(save.sceneIdx, false);
-   };
+   $('btnContinue').onclick = () => { ensureAudio(); SFX.click(); enterScene(save.sceneIdx, false); };
   }
   $('btnNew').onclick = () => {
    ensureAudio(); SFX.click();
-   const keepGender = save.gender;
-   const keepEasy = save.easyMode;
+   const keepGender = save.gender, keepEasy = save.easyMode;
    save = defaultSave();
    save.gender = keepGender;
    save.easyMode = keepEasy;
@@ -350,119 +502,463 @@
   };
  }
 
+ // ---- Exploration HUD (3-Segment Ornate Action Wheel + Status + E Prompt) ----
+ function renderHud() {
+  if (state.mode !== 'explore') return;
+  const sc = currentScene();
+  const [, goalTxt] = currentGoal();
+  const itemCount = Object.keys(save.items).length;
+  hudEl.innerHTML = `
+   <div class="box" id="status" title="點一下或按 M 施展星光指引">
+    <b>${escapeHtml(sc.title)}</b>　<small>${escapeHtml(sc.chapter)}</small><br>
+    <em>✦ 魔力　${Math.floor(save.mpCur)} / ${save.mp}</em>
+   </div>
+   <button id="dayGoal" title="按 M 施展星光指引">✧ ${escapeHtml(goalTxt)}</button>
+   <button id="menuBtn">☰ 選單</button>
+   <div id="lampTracker" title="點擊開啟冬夜起源手札">
+    <span>冬夜燈火</span>
+    ${save.lamps.map(l => `<i class="lampDot${l ? ' lit' : ''}"></i>`).join('')}
+   </div>
+   <div id="wheel" aria-label="快捷羅盤">
+    <svg viewBox="0 0 120 120">
+     <defs>
+      <radialGradient id="wheelGrad" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="#22365d"/><stop offset="100%" stop-color="#101b33"/></radialGradient>
+      <radialGradient id="wheelGradHover" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="#355188"/><stop offset="100%" stop-color="#19294d"/></radialGradient>
+     </defs>
+     <g class="slice" id="whCast" role="button" tabindex="0" aria-label="星光指引" title="星光指引 (M)">
+      <path d="M60,60 L60,4 A56,56 0 0,0 11.5,88 Z"/>
+      <image href="assets/ui_icon_cast.png" x="20" y="29" width="31" height="31" preserveAspectRatio="xMidYMid meet" style="image-rendering:pixelated" pointer-events="none"/>
+     </g>
+     <g class="slice" id="whBag" role="button" tabindex="0" aria-label="旅途背包與手札" title="旅途背包與冬夜手札 (J)">
+      <path d="M60,60 L108.5,88 A56,56 0 0,0 60,4 Z"/>
+      <image href="assets/ui_icon_bag.png" x="70" y="30" width="29" height="29" preserveAspectRatio="xMidYMid meet" style="image-rendering:pixelated" pointer-events="none"/>
+      <circle class="badge-dot" cx="95" cy="28" r="7.8"/><text class="badge-txt" x="95" y="28.5">${itemCount}</text>
+     </g>
+     <g class="slice" id="whBes" role="button" tabindex="0" aria-label="陪 Bes" title="陪 Bes 互動 (B)">
+      <path d="M60,60 L11.5,88 A56,56 0 0,0 108.5,88 Z"/>
+      <image href="assets/ui_icon_bes.png" x="45" y="77" width="30" height="30" preserveAspectRatio="xMidYMid meet" style="image-rendering:pixelated" pointer-events="none"/>
+     </g>
+     <circle class="hub" cx="60" cy="60" r="11"/><text class="hub-star" x="60" y="60.5">✧</text>
+    </svg>
+   </div>
+   ${state.near && !state.sitting && !state.floorSit
+    ? `<button class="main" id="prompt">E　${escapeHtml(state.near.label)}</button>`
+    : ''
+   }
+  `;
+
+  $('status').onclick = castStarlight;
+  $('dayGoal').onclick = castStarlight;
+  $('menuBtn').onclick = () => { ensureAudio(); SFX.click(); openMenu(); };
+  $('lampTracker').onclick = () => { ensureAudio(); SFX.click(); openJournal('codex'); };
+  $('whCast').onclick = castStarlight;
+  $('whBag').onclick = () => { ensureAudio(); SFX.click(); openJournal('codex'); };
+  $('whBes').onclick = () => { ensureAudio(); SFX.click(); openBesWheel(); };
+  if ($('prompt')) {
+   $('prompt').onclick = () => { ensureAudio(); SFX.click(); runHotspot(state.near); };
+  }
+  updateHoverLabels();
+ }
+
+ function updateHoverLabels() {
+  if (state.mode !== 'explore') {
+   if (state.lastLabelsHtml) { labelsEl.innerHTML = ''; state.lastLabelsHtml = ''; }
+   return;
+  }
+  const guideActive = state.guideUntil > state.time;
+  const [goalId] = currentGoal();
+  let html = '';
+  for (const hs of visibleHotspots()) {
+   const isHover = state.hoveredId === hs.id;
+   const isTarget = hs.id === goalId;
+   const show = isHover || save.tags || guideActive || (hs.kind === 'exit');
+   if (!show) continue;
+   const yTop = hs.y - (hs.h || 48) - 4;
+   html += `<button class="tag${isHover ? ' hovered' : ''}${isTarget ? ' target' : ''}" data-ref="${hs.id}" style="left:${hs.x / W * 100}%;top:${yTop / H * 100}%">${escapeHtml(hs.label)}</button>`;
+  }
+  if (!save.hold && (state.hoveredId === 'bes' || guideActive)) {
+   html += `<button class="tag${state.hoveredId === 'bes' ? ' hovered' : ''}" data-ref="bes" style="left:${state.cat.x / W * 100}%;top:${(state.cat.y - 34) / H * 100}%">Bes</button>`;
+  }
+  if (html !== state.lastLabelsHtml) {
+   labelsEl.innerHTML = html;
+   state.lastLabelsHtml = html;
+   labelsEl.querySelectorAll('.tag').forEach(el => {
+    el.onclick = e => {
+     e.stopPropagation();
+     ensureAudio();
+     SFX.click();
+     const ref = el.dataset.ref;
+     if (ref === 'bes') petBes();
+     else {
+      const hs = visibleHotspots().find(h => h.id === ref);
+      if (hs) walkToAndInteract(hs);
+     }
+    };
+   });
+  }
+ }
+
+ // ---- Bes Companion System (4-Segment Radial Wheel, Pet, Hold, Sit, Think) ----
+ function petBes() {
+  save.pet = (save.pet || 0) + 1;
+  persist();
+  standUp();
+  state.pendingAction = null;
+  state.player.tx = state.player.x;
+  state.player.ty = state.player.y;
+  if (!save.hold) {
+   const sc = currentScene();
+   const tx = clamp(state.player.x + state.player.face * 22, sc.walkBounds.minX, sc.walkBounds.maxX);
+   state.cat.x = state.cat.tx = tx;
+   state.cat.y = state.cat.ty = state.player.y + 2;
+   state.cat.face = -state.player.face;
+   state.cat.dir = state.cat.face < 0 ? 'W' : 'E';
+   state.cat.walk = 0;
+  }
+  state.besAct = { type: 'pet', until: state.time + 2.2, stage: 0 };
+  addBubble(save.hold ? 'player' : 'bes', 'heart', 1.9);
+  setTimeout(() => addBubble(save.hold ? 'player' : 'bes', 'note', 1.7, 5, -5), 360);
+  spawnBurst(save.hold ? state.player.x : state.cat.x, (save.hold ? state.player.y : state.cat.y) - 18, '#ffd4e6', 8);
+  SFX.purr();
+  toast(save.pet > 2 ? 'Bes 把臉往你掌心蹭了蹭，發出暖暖的呼嚕聲。' : 'Bes 舒服地瞇起眼睛，尾巴輕輕掃過你的鞋面。');
+ }
+
+ function openBesWheel() {
+  if (state.mode !== 'explore') return;
+  state.mode = 'modal';
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
+  const holdLabel = save.hold ? '放牠下來' : '抱起來';
+  const holdSub = save.hold ? '自由散步' : '窩進懷裡';
+  const holdIcon = save.hold ? '↓' : '↑';
+  const wedges = [
+   {
+    path: 'M150,150 L51,51 A140,140 0 0,1 249,51 Z',
+    ix: 150, iy: 47, lx: 150, ly: 68, sx: 150, sy: 84,
+    icon: '♥', label: '摸摸頭', sub: '呼嚕撒嬌', primary: false,
+    fn: () => { resumeExplore(); petBes(); }
+   },
+   {
+    path: 'M150,150 L249,51 A140,140 0 0,1 249,249 Z',
+    ix: 230, iy: 130, lx: 230, ly: 152, sx: 230, sy: 168,
+    icon: holdIcon, label: holdLabel, sub: holdSub, primary: false,
+    fn: () => {
+     save.hold = !save.hold;
+     const sc = currentScene();
+     state.cat.x = clamp(state.player.x + (save.hold ? 0 : state.player.face * 20), sc.walkBounds.minX, sc.walkBounds.maxX);
+     state.cat.y = clamp(state.player.y + (save.hold ? 0 : 4), sc.walkBounds.minY, sc.walkBounds.maxY);
+     state.floorSit = null;
+     persist();
+     resumeExplore();
+     addBubble(save.hold ? 'player' : 'bes', save.hold ? 'heart' : 'paw', 1.8);
+     spawnBurst(state.player.x, state.player.y - 24, '#ffe5a6', 8);
+     tone(save.hold ? 494 : 392, 0.18, 0.025, 'sine');
+     toast(save.hold ? 'Bes 把下巴靠在你手臂上，躲開冷冰冰的雪地。' : 'Bes 輕輕跳下來，伸了個長長的懶腰。');
+    }
+   },
+   {
+    path: 'M150,150 L249,249 A140,140 0 0,1 51,249 Z',
+    ix: 150, iy: 218, lx: 150, ly: 240, sx: 150, sy: 256,
+    icon: '♪', label: '陪牠坐一下', sub: '席地小憩', primary: true,
+    fn: () => {
+     standUp();
+     state.pendingAction = null;
+     state.player.tx = state.player.x;
+     state.player.ty = state.player.y;
+     state.floorSit = {
+      x: state.player.x, y: state.player.y,
+      besState: 'idle', besTimer: 1.5, besTarget: null, bubbleTimer: 1.1
+     };
+     if (!save.hold) {
+      const sc = currentScene();
+      state.cat.x = clamp(state.player.x + 22, sc.walkBounds.minX, sc.walkBounds.maxX);
+      state.cat.y = state.player.y + 2;
+      state.cat.face = -1;
+      state.cat.dir = 'SW';
+      state.cat.walk = 0;
+     }
+     resumeExplore();
+     addBubble('player', 'heart', 1.6);
+     setTimeout(() => addBubble('bes', 'note', 1.8), 350);
+     tone(392, 0.22, 0.022, 'sine');
+     tone(494, 0.26, 0.02, 'sine', null, 0.16);
+     toast('你陪著 Bes 坐了下來，點一下地板或移動即可起身。');
+    }
+   },
+   {
+    path: 'M150,150 L51,249 A140,140 0 0,1 51,51 Z',
+    ix: 70, iy: 130, lx: 70, ly: 152, sx: 70, sy: 168,
+    icon: '✧', label: '想想下一步', sub: '輕聲提示', primary: false,
+    fn: () => {
+     resumeExplore();
+     state.besAct = { type: 'think', until: state.time + 2.6, stage: 0 };
+     addBubble('player', 'think', 1.3);
+     setTimeout(() => addBubble(save.hold ? 'player' : 'bes', 'paw', 1.5), 600);
+     tone(440, 0.14, 0.02, 'sine');
+     tone(523, 0.18, 0.02, 'sine', null, 0.16);
+     toast('✧ ' + currentGoal()[1], 3.4);
+    }
+   }
+  ];
+
+  modalEl.className = '';
+  modalEl.innerHTML = `
+   <div id="besWheelWrap">
+    <button class="closeX" id="bwClose" aria-label="關閉">×</button>
+    <svg viewBox="0 0 300 300" aria-label="Bes 互動輪盤">
+     <defs>
+      <radialGradient id="bwGrad" cx="50%" cy="50%" r="60%"><stop offset="0%" stop-color="#273e6a"/><stop offset="100%" stop-color="#111d36"/></radialGradient>
+      <radialGradient id="bwGradHover" cx="50%" cy="50%" r="60%"><stop offset="0%" stop-color="#385792"/><stop offset="100%" stop-color="#1b2d54"/></radialGradient>
+      <radialGradient id="bwGradGold" cx="50%" cy="50%" r="65%"><stop offset="0%" stop-color="#f7d586"/><stop offset="100%" stop-color="#c68936"/></radialGradient>
+      <radialGradient id="bwGradGoldHover" cx="50%" cy="50%" r="65%"><stop offset="0%" stop-color="#ffe5a6"/><stop offset="100%" stop-color="#d89b44"/></radialGradient>
+     </defs>
+     ${wedges.map((w, i) => `
+      <g class="bwSlice${w.primary ? ' primary' : ''}" role="button" tabindex="0" data-bw="${i}" aria-label="${w.label}">
+       <path d="${w.path}"/>
+       <text class="bwIcon" x="${w.ix}" y="${w.iy}">${w.icon}</text>
+       <text class="bwLabel" x="${w.lx}" y="${w.ly}">${w.label}</text>
+       <text class="bwSub" x="${w.sx}" y="${w.sy}">${w.sub}</text>
+      </g>
+     `).join('')}
+    </svg>
+    <div id="besWheelHub">
+     <img src="assets/portrait_bes.png" alt="Bes">
+     <span>BES</span>
+    </div>
+   </div>
+  `;
+  modalEl.onclick = e => { if (e.target === modalEl) resumeExplore(); };
+  $('bwClose').onclick = () => { SFX.click(); resumeExplore(); };
+  modalEl.querySelectorAll('.bwSlice').forEach(el => {
+   const idx = Number(el.dataset.bw);
+   el.onclick = e => { e.stopPropagation(); SFX.click(); wedges[idx].fn(); };
+  });
+ }
+
+ // ---- 4-Tab Ornate Backpack / Journal & Item Inspection (J) ----
+ function getAffinity() {
+  const f = save.flags;
+  const tier = (v, isBes = false) => isBes ? (v >= 4.5 ? '離不開你' : v >= 2.8 ? '呼嚕黏人' : '陪在腳邊') : (v >= 4.5 ? '摯友' : v >= 3 ? '信賴' : v >= 1.5 ? '漸熟' : '初識');
+  const besV = clamp(1.8 + (save.pet || 0) * 0.55 + (save.hold ? 0.6 : 0) + (save.lamps[2] ? 0.6 : 0), 0, 5);
+  const inoV = clamp(1 + (f.talkedIno ? 1 : 0) + (save.lamps[0] ? 1 : 0) + (f.talkedInoHall ? 1 : 0) + (save.lamps[3] ? 1 : 0), 0, 5);
+  const liaV = clamp(0.8 + (f.talkedLia ? 1.2 : 0) + (save.lamps[1] ? 1.4 : 0) + (f.talkedKitchenFriends ? 0.8 : 0) + (save.lamps[3] ? 0.8 : 0), 0, 5);
+  const ronV = clamp(1 + (f.talkedRon ? 1.2 : 0) + (save.lamps[0] ? 1 : 0) + (f.talkedKitchenFriends ? 0.8 : 0) + (save.lamps[3] ? 1 : 0), 0, 5);
+  const chefV = clamp(0.5 + (f.talkedChef ? 2 : 0) + (f.wroteCard ? 2 : 0), 0, 5);
+  return [
+   { name: 'Bes', val: besV, bes: true, img: 'assets/ui_icon_bes.png', note: save.pet ? `摸過 ${save.pet} 次 · ${save.hold ? '正窩在懷裡' : '陪在你腳邊'}` : '一路陪你走過冬夜' },
+   { name: '伊諾', val: inoV, img: 'assets/npc_ino.png', note: save.lamps[3] ? '一起守住了冬夜碼頭' : f.talkedInoHall ? '轉著走音琴盒哼起平安夜' : '在中庭忙著幫大家掛燈' },
+   { name: '莉亞', val: liaV, img: 'assets/npc_lia.png', note: save.lamps[1] ? '一起解開了十二月廿五日的星曆' : f.talkedLia ? '攤開舊曆書認真核對年份' : '正在星光大廳查閱舊曆書' },
+   { name: '洛恩', val: ronV, img: 'assets/npc_ron.png', note: save.lamps[0] ? '和你一起點亮中庭冷杉' : '從北林撿來了風落常青枝' },
+   { name: '柚婆', val: chefV, img: 'assets/npc_chef.png', note: f.wroteCard ? '收好了你放進毛線襪的祝福小卡' : f.talkedChef ? '替你多添了半杓熱騰騰奶油湯' : '正在暖爐廚房熬冬夜熱湯' }
+  ].map(a => ({ ...a, label: tier(a.val, a.bes) }));
+ }
+
+ function inspectItem(id) {
+  const entry = save.items[id];
+  const def = DATA.keepsakes[id];
+  if (!entry || !def) return openJournal('items');
+  state.mode = 'modal';
+  modalEl.className = '';
+  modalEl.innerHTML = `
+   <div class="panel itemPopup">
+    <button class="closeX" id="itClose" aria-label="關閉">×</button>
+    <div class="itemEyebrow">✦ 冬夜紀念品</div>
+    <div class="itemFrame"><img src="assets/${def.icon}.png" alt="${escapeHtml(entry[0])}"></div>
+    <h2>${escapeHtml(entry[0])}</h2>
+    <p class="itemDesc">${escapeHtml(entry[1])}</p>
+    <div class="itemLoc">拾獲地點 · ${escapeHtml(entry[2])}</div>
+    <div class="itemBtns">
+     <button class="main" id="itBack">回到口袋</button>
+     <button id="itBes">讓 Bes 看看</button>
+    </div>
+   </div>
+  `;
+  $('itClose').onclick = () => { SFX.click(); openJournal('items'); };
+  $('itBack').onclick = () => { SFX.click(); openJournal('items'); };
+  $('itBes').onclick = () => {
+   resumeExplore();
+   addBubble(save.hold ? 'player' : 'bes', 'heart', 1.9);
+   setTimeout(() => addBubble(save.hold ? 'player' : 'bes', 'paw', 1.6, 5, -4), 260);
+   SFX.purr();
+   toast('Bes 湊過來嗅了嗅「' + entry[0] + '」，滿意地晃了晃尾巴。');
+  };
+ }
+
+ function openJournal(tab = 'codex') {
+  if (state.mode === 'battle') return;
+  state.mode = 'modal';
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
+  const items = Object.entries(save.items);
+  const skills = [
+   { k: 'leaf', name: '星葉微擊', cls: 'nature', tag: '自然 · 主動', cost: '消耗 0 魔力', desc: '點擊敵人或按空白鍵施放旋葉星光。對破防目標造成雙倍傷害。', uses: save.tech.leaf || 0 },
+   { k: 'blink', name: '星步瞬移', cls: 'blink', tag: '移動 · 主動', cost: '消耗 1 魔力', desc: '戰鬥中雙擊地面、按右鍵或按 1／Shift 化成星光殘影瞬間閃避。', uses: save.tech.blink || 0 },
+   { k: 'ray', name: '引光術', cls: '', tag: '光影 · 主動', cost: '消耗 1 魔力', desc: '按 2／E 或點右下金燈，融化寒霧護盾並重燃熄滅的碼頭燈柱。', uses: save.tech.ray || 0 },
+   { k: 'guide', name: '星光指引', cls: '', tag: '感知 · 基礎', cost: '消耗 0 魔力（按 M）', desc: '展開微弱星光，讓場景短暫顯出可互動藍光與指引金光。', uses: null }
+  ];
+
+  const tabs = [
+   ['codex', '冬夜起源', save.codex.length + '/4'],
+   ['items', '口袋和回憶', items.length],
+   ['skills', '技能', '4'],
+   ['about', '關於我', '']
+  ];
+
+  let body = '';
+  if (tab === 'codex') {
+   body = `
+    <p><em>✦ 當前目標：${escapeHtml(currentGoal()[1])}</em></p>
+    <div class="codexGrid">
+     ${DATA.codex.map(entry => {
+      const on = save.codex.includes(entry.id);
+      return `
+       <div class="codexCard${on ? '' : ' locked'}">
+        <span class="era">${on ? entry.era : '尚未點亮對應燈火'}</span>
+        <h3>${on ? entry.title : '？？？'}</h3>
+        <p>${on ? entry.summary : '繼續與同伴探索冬夜場景、點亮燈火後解鎖。'}</p>
+       </div>
+      `;
+     }).join('')}
+    </div>
+   `;
+  } else if (tab === 'items') {
+   body = items.length
+    ? `<div class="grid">${items.map(([k, [n, d, loc]]) => {
+     const icon = (DATA.keepsakes[k]?.icon) || 'item_charm';
+     return `<button type="button" class="bagItem" data-item="${k}"><div class="bagItemIcon"><img src="assets/${icon}.png" alt="${escapeHtml(n)}"></div><div class="bagItemTxt"><b>${escapeHtml(n)}</b><small>${escapeHtml(loc)} · ${escapeHtml(d)}</small></div><span>›</span></button>`;
+    }).join('')}</div>`
+    : `<p class="fine">口袋裡暫時還是空的。去中庭掛上常青枝，或跟同伴聊聊吧。</p>`;
+   if (save.mem.length) {
+    body += `<hr class="hr"><h3>冬夜回憶</h3><div class="bagMem">${save.mem.map(m => `<div>✧ ${escapeHtml(m)}</div>`).join('')}</div>`;
+   }
+  } else if (tab === 'skills') {
+   body = `<div class="skillGrid">${skills.map(s => `
+    <div class="skillCard">
+     <div class="skillIcon ${s.cls}"><img src="assets/skill_${s.k}.png" alt="${s.name}"></div>
+     <div class="skillBody">
+      <div class="skillHead"><b>${s.name}</b><span class="skillTag">${s.tag}</span></div>
+      <div class="skillDesc">${s.desc}</div>
+      <div class="skillMeta">✦ ${s.cost}${s.uses !== null ? ` · 本次已施放 ${s.uses} 次` : ''}</div>
+     </div>
+    </div>
+   `).join('')}</div>`;
+  } else {
+   const aff = getAffinity();
+   body = `
+    <div class="menuRow" style="align-items:center;justify-content:space-between">
+     <div class="genderPick" style="margin:0">
+      <button class="genderBtn ${save.gender === 'boy' ? 'selected' : ''}" id="bagBoy"><img src="assets/portrait_boy.png" alt="男角"> 男角</button>
+      <button class="genderBtn ${save.gender === 'girl' ? 'selected' : ''}" id="bagGirl"><img src="assets/portrait_girl.png" alt="女角"> 女角</button>
+     </div>
+     <small>點亮燈火：${save.lamps.filter(Boolean).length}/4 · 摸 Bes：${save.pet || 0} 次</small>
+    </div>
+    <hr class="hr">
+    <h3>✦ 夥伴友善度</h3>
+    <div class="affGrid">
+     ${aff.map(a => `
+      <div class="affCard">
+       <div class="affAvatar"><img src="${a.img}" alt="${a.name}"></div>
+       <div class="affBody">
+        <div class="affTop"><b>${a.name}</b><em>${a.label}</em></div>
+        <div class="affBar"><div class="affFill${a.bes ? ' bes' : ''}" style="width:${Math.round(a.val / 5 * 100)}%"></div></div>
+        <div class="affNote">${escapeHtml(a.note)}</div>
+       </div>
+      </div>
+     `).join('')}
+    </div>
+   `;
+  }
+
+  modalEl.className = '';
+  modalEl.innerHTML = `
+   <div class="panel">
+    <button class="closeX" id="jnClose" aria-label="關閉">×</button>
+    <h2>我的背包　·　冬夜番外</h2>
+    <div class="bagTabs" role="tablist">
+     ${tabs.map(([id, lbl, cnt]) => `<button class="bagTab${tab === id ? ' active' : ''}" data-tab="${id}">${lbl}${cnt !== '' ? `<span class="tabCnt">${cnt}</span>` : ''}</button>`).join('')}
+    </div>
+    ${body}
+    <div class="menuRow" style="justify-content:flex-end;margin-top:.72em">
+     <button class="main" id="jnDone">回到旅程</button>
+    </div>
+   </div>
+  `;
+  modalEl.onclick = e => { if (e.target === modalEl) resumeExplore(); };
+  $('jnClose').onclick = () => { SFX.click(); resumeExplore(); };
+  $('jnDone').onclick = () => { SFX.click(); resumeExplore(); };
+  modalEl.querySelectorAll('.bagTab').forEach(b => {
+   b.onclick = () => { SFX.click(); openJournal(b.dataset.tab); };
+  });
+  modalEl.querySelectorAll('[data-item]').forEach(b => {
+   b.onclick = () => { SFX.click(); inspectItem(b.dataset.item); };
+  });
+  if ($('bagBoy')) $('bagBoy').onclick = () => { SFX.click(); save.gender = 'boy'; persist(); openJournal('about'); };
+  if ($('bagGirl')) $('bagGirl').onclick = () => { SFX.click(); save.gender = 'girl'; persist(); openJournal('about'); };
+ }
+
  // ---- Scene Management ----
  function enterScene(idx, showOpening = false) {
   save.sceneIdx = clamp(idx, 0, DATA.scenes.length - 1);
   persist();
   const sc = currentScene();
+  standUp();
   state.battle = null;
   state.pendingAction = null;
+  state.benchVisit = null;
+  state.wisp = null;
+  state.bubbles = [];
+  state.hoveredId = null;
+  state.near = null;
   state.player.x = state.player.tx = sc.spawn.x;
   state.player.y = state.player.ty = sc.spawn.y;
   state.player.face = 1;
-  state.bes.x = state.bes.tx = sc.besSpot.x;
-  state.bes.y = state.bes.ty = sc.besSpot.y;
-  state.bes.face = 1;
-  closeModal();
-  battleHudEl.hidden = true;
-  hudEl.hidden = false;
-  labelsEl.hidden = false;
-  state.mode = 'explore';
-  refreshHud();
+  state.player.dir = 'SE';
+  state.player.walk = 0;
+  state.cat.x = state.cat.tx = sc.besSpot.x;
+  state.cat.y = state.cat.ty = sc.besSpot.y;
+  state.cat.face = 1;
+  state.cat.dir = 'SE';
+  state.cat.walk = 0;
+  resumeExplore();
 
   if (showOpening && idx === 0 && !save.flags.openedIntro) {
    save.flags.openedIntro = true;
+   addMemory('冬假前夜的第一場雪落下，我和 Bes 走進掛滿冷杉花環的學院中庭。');
    persist();
    say([
     '冬假前夜的第一場雪，輕輕落滿星穹魔法學院的石砌中庭。',
-    'Bes 把短腿縮進掃乾淨的石階乾處，抖了抖耳朵上的雪粒。',
+    'Bes 把短腿縮進掃乾淨的石階乾處，抖了抖耳朵上的雪粒。點右下角貓咪或按 B 可以抱起牠躲雪喔。',
     '伊諾｜喂——你總算來了！洛恩正把冷杉枝綁上拱門，但剛才雪堆裡好像有紅帽子在偷看！',
-    '洛恩｜別喊那麼大聲，先過來看看花環吧。今晚有四盞冬夜燈要點亮。'
-   ], () => refreshHud());
+    '洛恩｜先四處逛逛、按 M 或點右下法杖用星光找找可互動的地方吧。今晚有四盞冬夜燈要點亮。'
+   ]);
   } else if (idx === 1 && !save.flags.enteredHall) {
    save.flags.enteredHall = true;
    persist();
    say([
     '推開拱門，星光大廳兩側的壁爐劈啪燃燒，空氣裡飄著松木與舊紙頁的香氣。',
-    'Bes 幾乎一進門就筆直走向左邊壁爐前的紅地毯，把自己團成一顆圓滾滾的灰白毛球。',
+    'Bes 一進大廳就朝著左邊壁爐前的暖光蹭過去，尾巴舒舒服服地翹了起來。',
     '莉亞｜你來得正好。我把晴硯借我的舊曆書攤開了——我一直想知道，十二月二十五日這個日子究竟是怎麼訂下來的。'
-   ], () => refreshHud());
+   ]);
   } else if (idx === 2 && !save.flags.enteredKitchen) {
    save.flags.enteredKitchen = true;
    persist();
    say([
-    '暖爐廚房裡熱氣騰騰，大鍋裡翻滾著濃郁的蔬菜奶油湯。壁爐邊晾著一排五顏六色的毛線襪。',
+    '暖爐廚房裡熱氣騰騰，大鍋裡翻滾著濃郁的蔬菜奶油湯。壁爐正上方晾著三隻五顏六色的毛線襪。',
     '柚婆｜哎喲，剛從雪地進來吧？先站到爐火旁烤烤手，湯馬上盛給你們！',
-    'Bes 熟門熟路地趴到柚婆留好的暖石上，尾巴輕輕勾著一隻有點眼熟的舊毛線襪。'
-   ], () => refreshHud());
+    'Bes 熟門熟路地溜到暖石附近，眼睛直勾勾盯著那幾隻毛線襪。'
+   ]);
   } else if (idx === 3 && !save.flags.enteredPier) {
    save.flags.enteredPier = true;
    persist();
    say([
     '夜空掛著淡綠與金黃交織的極光，對岸的星穹城堡倒映在冬湖上。',
-    'Bes 拒絕踏上結霜的木板，穩穩窩在碼頭木棚的乾屋簷下，只露出一雙大眼睛盯著你。',
     '洛恩｜前頭那盞替晚歸船隻指引的守冬燈柱結霜了……而且，有東西把路擋住了。'
-   ], () => refreshHud());
-  }
- }
-
- function refreshHud() {
-  const sc = currentScene();
-  $('sceneTitle').textContent = sc.title;
-  const lampDone = save.lamps[save.sceneIdx];
-  let goalText = sc.goalBefore;
-  if (lampDone) goalText = sc.goalAfter;
-  else if (
-   (sc.id === 'courtyard' && save.flags.talkedRon) ||
-   (sc.id === 'hall' && save.flags.talkedLia) ||
-   (sc.id === 'kitchen' && save.flags.talkedChef) ||
-   (sc.id === 'pier' && save.flags.talkedPier)
-  ) {
-   goalText = sc.goalReady;
-  }
-  $('sceneGoal').textContent = goalText;
-  $('codexCount').textContent = save.codex.length + '/4';
-  $('muteBtn').textContent = muted ? '♫ 關' : '♫ 開';
-  document.querySelectorAll('.lampDot').forEach((dot, i) => {
-   dot.classList.toggle('lit', !!save.lamps[i]);
-  });
-  renderHotspots();
- }
-
- function renderHotspots() {
-  labelsEl.innerHTML = '';
-  if (state.mode !== 'explore') return;
-  const sc = currentScene();
-  for (const hs of sc.hotspots) {
-   if (hs.showWhen) {
-    const idx = Number(hs.showWhen.replace('lamp', ''));
-    if (!save.lamps[idx]) continue;
-   }
-   const el = document.createElement('button');
-   el.className = 'tag';
-   el.textContent = hs.label;
-   const isDone = hs.targetUntil && save.flags[hs.targetUntil];
-   const isTarget =
-    (hs.targetUntil && !save.flags[hs.targetUntil]) ||
-    (hs.targetAfter && save.flags[hs.targetAfter] && !save.lamps[save.sceneIdx]) ||
-    (hs.kind === 'exit');
-   if (isDone) el.classList.add('done');
-   else if (isTarget) el.classList.add('target');
-   el.style.left = (hs.x / W * 100) + '%';
-   el.style.top = ((hs.y - 36) / H * 100) + '%';
-   el.onmouseenter = () => { state.hoveredHotspot = hs.id; };
-   el.onmouseleave = () => { if (state.hoveredHotspot === hs.id) state.hoveredHotspot = null; };
-   el.onclick = e => {
-    e.stopPropagation();
-    ensureAudio();
-    SFX.click();
-    walkToAndInteract(hs);
-   };
-   labelsEl.appendChild(el);
+   ]);
   }
  }
 
  function walkToAndInteract(hs) {
+  standUp();
   const sc = currentScene();
   const tx = clamp(hs.x + (state.player.x < hs.x ? -34 : 34), sc.walkBounds.minX, sc.walkBounds.maxX);
   const ty = clamp(hs.y + 8, sc.walkBounds.minY, sc.walkBounds.maxY);
@@ -471,25 +967,47 @@
   state.pendingAction = hs;
  }
 
- // ---- Scene Interactions (Implicit Christmas Origin Storytelling) ----
+ // ---- Scene Interactions ----
  function runHotspot(hs) {
   const id = hs.id;
-  if (id === 'bes') {
-   SFX.purr();
-   state.bes.heartT = 1.6;
-   const sc = currentScene();
-   const lines = [
-    sc.besSpot.dryNote,
-    '你蹲下來輕輕搔了搔 Bes 的下巴。牠發出一陣低沉的呼嚕聲，慢吞吞把尾巴搭上你的鞋尖。'
-   ];
-   if (sc.id === 'kitchen') {
-    lines.push('Bes 護著那隻偷藏了好久的舊毛線襪，看起來完全不打算現在還你。');
+  const sc = currentScene();
+
+  // Bench Sitting + Visiting Companion Chat (ported from 04_遊戲!)
+  if (hs.kind === 'bench') {
+   standUp();
+   state.sitting = { x: hs.x, y: hs.y };
+   state.player.x = state.player.tx = hs.x - 6;
+   state.player.y = state.player.ty = hs.y - 2;
+   state.player.face = -1;
+   state.player.dir = 'SW';
+   state.player.walk = 0;
+   if (!save.hold) {
+    state.cat.x = hs.x + 16;
+    state.cat.y = hs.y - 8;
+    state.cat.face = -1;
+    state.cat.dir = 'SW';
+    state.cat.walk = 0;
    }
-   say(lines);
+   addBubble('player', 'note', 1.6);
+   if (!save.hold) setTimeout(() => addBubble('bes', 'zzz', 1.9), 300);
+   toast('你和 Bes 在長椅上歇了一會兒，點地面或移動就能起身。');
+   const chat = DATA.benchChats[sc.id];
+   if (chat && !save.flags['bench_' + sc.id]) {
+    const npc = sc.npcs.find(n => n.id === chat.visitor);
+    if (npc) {
+     state.benchVisit = {
+      id: npc.id, state: 'waiting', timer: 1.6,
+      x: npc.x, y: npc.y, homeX: npc.x, homeY: npc.y,
+      tx: hs.x + 36, ty: hs.y + 8, face: -1, walk: 0,
+      lines: chat.lines, flag: 'bench_' + sc.id
+     };
+    }
+   }
+   renderHud();
    return;
   }
 
-  // ---- Scene 1: Courtyard (Saturnalia / Yule / Evergreen) ----
+  // Scene 1: Courtyard
   if (id === 'wreath') {
    save.flags.seenWreath = true;
    persist();
@@ -497,7 +1015,7 @@
     '拱門上掛著剛編好的冷杉與紅果冬青花環，還帶著森林的松脂清香。',
     '花環旁夾著一張晴硯工整的小字條：「在『聖誕節』出現以前，古羅馬人在十二月過農神節（Saturnalia），互相送蠟燭和小禮；北歐人在白晝最短的冬至過耶魯節（Yule），點燃粗木柴、把冬天仍綠著的冷杉帶進屋裡。」',
     '字條底下用細筆補了一句：「那是人類對寒冬說的一句話——太陽還會回來的。」'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'ron') {
@@ -508,7 +1026,7 @@
     '我｜所以大家才會把常青樹搬進家裡、掛上燈嗎？',
     '洛恩｜嗯。古時候北歐的耶魯節和羅馬的農神節，都在冬至前後點燈掛常青枝。後來過聖誕節的人，把這份『熬過最長黑夜』的習俗也留了下來。',
     '洛恩｜中庭那棵冷杉還差最後幾束枝條和燈火——等會兒一起去掛上吧。'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'ino') {
@@ -517,8 +1035,8 @@
    say([
     '伊諾｜聽說古羅馬過農神節的時候，連平常最嚴肅的大人都會和大家同桌吃點心、互送蠟燭。真希望學院每天都這樣。',
     '伊諾｜對了，剛才我瞄到雪堆後面有幾頂紅色的歪帽子在晃——八成是迎新晚宴偷餐包那群小搗蛋鬼！',
-    '伊諾｜要是牠們敢來搶常青枝，記得用「星葉微擊」點牠們，紅圈亮起來就先閃開或「瞬移」！'
-   ], () => refreshHud());
+    '伊諾｜要是牠們敢來搶常青枝，點敵人用「星葉微擊」，看到紅圈就走開或雙擊地面施放「星步瞬移」！'
+   ]);
    return;
   }
   if (id === 'tree') {
@@ -531,18 +1049,15 @@
    }
    say([
     '你剛把最後一束常青枝舉高，雪堆忽然「噗噗」炸開！',
-    '三隻戴著紅歪帽的小搗蛋鬼一溜煙竄出來，抱起裝著常青枝與蠟燭的小籃子就往中庭亂跑！',
+    '幾隻戴著紅歪帽的小搗蛋鬼一溜煙竄出來，抱起裝著常青枝與蠟燭的小籃子就往中庭亂跑！',
     '洛恩｜牠們把常青枝和蠟燭都搶走了！',
-    '伊諾｜別急，別急！Bes 你先待在乾石階上別踩雪！我們把常青枝拿回來——點敵人施放「星葉微擊」，看到地上的紅圈就走開或「瞬移」！'
+    '伊諾｜Bes 你乖乖待在乾石階上看著！我們上——點敵人施放「星葉微擊」，雙擊地面就能「星步瞬移」閃雪球！'
    ], () => startBattle('imps'));
    return;
   }
-  if (id === 'toHall') {
-   enterScene(1);
-   return;
-  }
+  if (id === 'toHall') return enterScene(1);
 
-  // ---- Scene 2: Hall (Dec 25 / Sol Invictus / Star of Bethlehem) ----
+  // Scene 2: Hall
   if (id === 'almanac') {
    save.flags.seenAlmanac = true;
    persist();
@@ -550,7 +1065,7 @@
     '桌上攤著一本泛黃的舊曆書抄本，十二月二十五日那一格被莉亞用鉛筆輕輕圈了起來。',
     '頁邊註記著：「西元 336 年羅馬年曆首次記下 12 月 25 日紀念耶穌誕生。古書並未寫明耶穌確切的出生月日，這一天恰好接在冬至與古羅馬『無敵太陽神節（Sol Invictus）』之後。」',
     '另一行小字寫道：「Christ\'s Mass（基督的彌撒）後來慢慢唸成了 Christmas——人們把伯利恆之星與新生的光，疊進了一年最冷的夜裡。」'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'lia') {
@@ -559,8 +1074,8 @@
    say([
     '莉亞｜我翻了三遍年表才敢確認——原來十二月二十五日並不是古籍裡查到的生日數字，而是西元四世紀時，大家選在冬至後的『太陽回歸之日』一起紀念耶穌誕生。',
     '莉亞｜原本慶祝太陽回來的日子、指引旅人的伯利恆之星，還有『光進到長夜裡』的祝願，全都在這一天合在一起了。',
-    '莉亞｜對了，星辰儀底座好像結了一層薄霜，等會兒我們用「引光術」把燈引上去，看看能不能讓它重新轉動？'
-   ], () => refreshHud());
+    '莉亞｜對了，星辰儀底座結了一層薄霜，等會兒我們靠近替它引光看看吧？'
+   ]);
    return;
   }
   if (id === 'inoHall') {
@@ -570,7 +1085,7 @@
     '伊諾坐在長椅邊，輕輕轉著那只稍微走音的小琴盒，流出一段緩慢溫柔的旋律。',
     '伊諾｜聽起來有點像《平安夜》吧？晴硯說那首歌最初是十九世紀奧地利一間小教堂在管風琴壞掉那晚，拿吉他臨時寫出來的。',
     '伊諾｜樂器不完美、日子也不是精準算出來的——好像反而更像大家一起過節的樣子。'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'orrery') {
@@ -585,24 +1100,21 @@
     '你剛向星辰儀伸出手，底座發出一聲低沉的齒輪摩擦聲。',
     '兩副原本靜立在柱旁的古舊儀仗盔甲喀啦啦踏下石階，盾面浮出一層冰藍色的寒霧！',
     '莉亞｜糟了！冬夜寒氣讓舊守衛機制誤以為有人要搬走星曆架！',
-    '莉亞｜它們盾上有寒霧護盾——如果直接用「星葉微擊」被彈開，試著先按「引光術」（2 或 E）把暖光照上去破盾！'
+    '莉亞｜它們盾上有寒霧護盾——直接用「星葉微擊」會被彈開，先按「引光術」（2 或 E）把暖光照上去破盾！'
    ], () => startBattle('armors'));
    return;
   }
-  if (id === 'toKitchen') {
-   enterScene(2);
-   return;
-  }
+  if (id === 'toKitchen') return enterScene(2);
 
-  // ---- Scene 3: Kitchen (St. Nicholas / Stockings / Cozy Breather) ----
+  // Scene 3: Kitchen
   if (id === 'stocking') {
    save.flags.seenStocking = true;
    persist();
    say([
-    '壁爐邊掛著一排洗乾淨的厚毛線襪，散發著淡淡的橘皮與肉桂暖香。',
+    '壁爐正上方掛著三隻洗乾淨的厚毛線襪，散發著淡淡的橘皮與肉桂暖香。',
     '柚婆在襪口塞了幾顆金黃的小橘子——她說這習俗源自西元四世紀小亞細亞米拉城的主教「聖尼古拉（Saint Nicholas）」。',
     '相傳他得知貧苦人家籌不出女兒的嫁妝，便趁夜把裝金幣的小布袋從窗戶或煙囪投進屋裡，正好落進晾在壁爐邊烘乾的長襪裡！'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'chef') {
@@ -610,10 +1122,10 @@
    persist();
    say([
     '柚婆｜來來來，每人一碗奶油蔬菜湯！沒喊餓的也多添半杓！',
-    '我｜柚婆，為什麼壁爐邊的襪子裡要放橘子呀？',
+    '我｜柚婆，為什麼壁爐上的襪子裡要放橘子呀？',
     '柚婆｜哈哈，那是學以前米拉城那位聖尼古拉主教嘛！他趁夜把金幣偷偷丟進人家烘在壁爐邊的長襪裡，不留名字就走。後來大家沒金幣，就改放圓滾滾、像金幣一樣的橘子和小糖果。',
     '柚婆｜荷蘭人喊他 Sinterklaas，傳到遠方唸著唸著就成了 Santa Claus——也就是現在穿著紅白袍、駕馴鹿雪橇的聖誕老人啦！'
-   ], () => refreshHud());
+   ]);
    return;
   }
   if (id === 'friendsKitchen') {
@@ -623,27 +1135,21 @@
     '莉亞捧著熱湯暖手：「原來『聖誕老人』不是一開始就穿紅白大衣的。從四世紀匿名送金幣的聖尼古拉，到十九世紀寫進詩裡的馴鹿雪橇，再到近代插畫定型，竟然經過了一千多年。」',
     '洛恩｜我倒覺得最重要的一直沒變——不問回報，悄悄替需要的人留一份暖意。',
     '柚婆｜說得好！桌上擺了空白的冬夜祝福小卡，寫完一張就出發去碼頭吧，最後一盞守冬燈還等著點呢！'
-   ], () => refreshHud());
+   ]);
    return;
   }
-  if (id === 'cardTable') {
-   openBlessingCard();
-   return;
-  }
-  if (id === 'toPier') {
-   enterScene(3);
-   return;
-  }
+  if (id === 'cardTable') return openBlessingCard();
+  if (id === 'toPier') return enterScene(3);
 
-  // ---- Scene 4: Pier (Final Boss + Lighting the 4th Lamp + Ending) ----
+  // Scene 4: Pier
   if (id === 'pierTeam') {
    save.flags.talkedPier = true;
    persist();
    say([
     '伊諾｜風好冷！對岸城堡的燈都在閃，只有我們這頭的守冬號誌燈被霜封死了。',
     '莉亞｜一旦這盞燈熄著，夜裡回港的船就看不清靠岸位置。而且前面那尊「霜鐘守衛」把燈柱圍起來了。',
-    '洛恩｜別慌，我們一起。Bes 在乾屋簷下看著呢——點選前方的守冬燈柱，準備好就上！'
-   ], () => refreshHud());
+    '洛恩｜別慌，我們一起。點選前方的守冬燈柱，準備好就上！'
+   ]);
    return;
   }
   if (id === 'beacon') {
@@ -656,69 +1162,67 @@
    }
    say([
     '你舉起法杖靠近結霜的燈柱，湖面捲起一陣刺骨白霧！',
-    '一尊披著深藍斗篷、高舉長劍的「霜鐘守衛」踏步現身，身旁兩隻結霜的發條鳥拍動翅膀！',
-    '伊諾｜牠把碼頭當成需要封鎖的禁區了！先閃開紅色的劍氣預警，用「星葉微擊」逼退牠！',
-    '莉亞｜記住！如果牠舉起寒霜結界把左右兩盞碼頭燈吹熄，就快對熄滅的燈柱施放「引光術」——燈一亮起來，寒霜就會散開！'
+    '一尊披著深藍斗篷、高舉長劍的「霜鐘守衛」踏步現身，身旁還飛著一隻結霜的發條鳥！',
+    '伊諾｜牠把碼頭當成封鎖禁區了！雙擊地面就能「星步瞬移」避開紅圈，再用「星葉微擊」逼退牠！',
+    '莉亞｜記住！如果牠舉起寒霜結界吹熄左右兩盞碼頭燈，就快對熄滅的燈柱施放「引光術」——雙燈一亮，結界就會碎開！'
    ], () => startBattle('warden'));
    return;
   }
-  if (id === 'finalePhoto') {
-   showEnding();
-   return;
-  }
+  if (id === 'finalePhoto') return showEnding();
  }
 
  function openBlessingCard() {
   state.mode = 'modal';
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
   modalEl.className = '';
   modalEl.innerHTML = `
    <div class="panel">
-    <button class="panelClose" id="cardClose">×</button>
+    <button class="closeX" id="cardClose" aria-label="關閉">×</button>
     <h2>冬夜祝福小卡</h2>
-    <p class="fine">像聖尼古拉悄悄放進長襪的心意一樣，寫下你想送給誰的一句話吧（對象留白也可以，像《餘光之城》一樣不限誰收）。</p>
+    <p class="fine">像聖尼古拉悄悄放進長襪的心意一樣，寫下你想送給誰的一句話吧（對象留白也可以，像《餘光之城》一樣不綁定對象）。</p>
     <hr class="hr">
     <p><label>想留給誰（可留白）：<br><input id="inpTo" maxlength="16" placeholder="例如：家裡、朋友、晚歸的船員" value="${escapeHtml(save.blessingTo)}"></label></p>
-    <p style="margin-top:.6em">選一句祝福（或直接送出）：</p>
+    <p style="margin-top:.55em">選一句祝福（或直接送出）：</p>
     <div class="menuRow" id="presetMsgs">
      <button class="smallBtn" data-m="願今夜走在雪裡的人，都能看見一盞替自己留著的燈。">為雪夜行者留燈</button>
      <button class="smallBtn" data-m="黑夜再長，太陽和春天總會回來。冬夜平安。">冬至平安祝福</button>
      <button class="smallBtn" data-m="不用知道是誰放的，願你明天早晨在襪子裡發現好消息。">聖尼古拉的匿名心意</button>
     </div>
     <div class="notePreview" id="msgPreview">${escapeHtml(save.blessingText)}</div>
-    <div class="menuRow" style="justify-content:flex-end;margin-top:.8em">
-     <button class="main" id="cardSave">放進壁爐邊的毛線襪</button>
+    <div class="menuRow" style="justify-content:flex-end;margin-top:.75em">
+     <button class="main" id="cardSave">放進壁爐上的毛線襪</button>
     </div>
    </div>
   `;
-  $('cardClose').onclick = () => { SFX.click(); closeModal(); state.mode = 'explore'; refreshHud(); };
+  $('cardClose').onclick = () => { SFX.click(); resumeExplore(); };
   let picked = save.blessingText;
   modalEl.querySelectorAll('#presetMsgs button').forEach(b => {
-   b.onclick = () => {
-    SFX.click();
-    picked = b.dataset.m;
-    $('msgPreview').textContent = picked;
-   };
+   b.onclick = () => { SFX.click(); picked = b.dataset.m; $('msgPreview').textContent = picked; };
   });
   $('cardSave').onclick = () => {
    save.blessingTo = $('inpTo').value.trim();
    save.blessingText = picked;
    save.flags.wroteCard = true;
+   save.mpCur = save.mp;
    lightLamp(2);
    unlockCodex('nicholas');
+   grantKeepsake('wrap');
+   addMemory('在柚婆的暖爐廚房聽見聖尼古拉的故事，把冬夜祝福字條悄悄塞進毛線襪。');
    persist();
    closeModal();
    say([
-    `你把字條折好，輕輕塞進壁爐旁一隻暖呼呼的毛線襪裡${save.blessingTo ? `，紙角寫著給「${save.blessingTo}」` : ''}。`,
-    '柚婆端來一碗剛盛好的熱湯。喝完後，全身的寒氣都散了，魔力與體力全都補滿！',
-    '廚房壁爐的第三盞冬夜暖燈也點亮了。現在可以從右側門出發前往「極光冬湖碼頭」了！'
-   ], () => refreshHud());
+    `你把字條折好，輕輕塞進壁爐上暖呼呼的毛線襪裡${save.blessingTo ? `，紙角寫著給「${save.blessingTo}」` : ''}。`,
+    '柚婆端來一碗剛盛好的熱湯，還塞給你一只橘香小布包。魔力與體力全都補滿！',
+    '暖爐廚房的第三盞冬夜燈也亮起來了。現在可以從右側門前往「極光冬湖碼頭」！'
+   ]);
   };
  }
 
- // ---- Real-Time Pixel Action Combat System (3 Distinct Christmas Origin Battles) ----
- // Canon Spells ONLY: 星葉微擊 (0 MP), 瞬移 (1 MP), 引光術 (1 MP)
+ // ---- Real-Time Pixel Action Combat (with Double-Click Blink!) ----
  function startBattle(kind) {
   closeModal();
+  standUp();
   labelsEl.hidden = true;
   hudEl.hidden = true;
   battleHudEl.hidden = false;
@@ -727,39 +1231,12 @@
 
   const maxHp = save.easyMode ? 8 : 5;
   const b = {
-   kind,
-   t: 0,
-   hp: maxHp,
-   maxHp,
-   mp: 6,
-   maxMp: 6,
-   inv: 0.6,
-   x: 150,
-   y: 294,
-   tx: 150,
-   ty: 294,
-   face: 1,
-   walk: 0,
-   castT: 0,
-   selectedSkill: 'leaf', // leaf | blink | ray
-   cdLeaf: 0,
-   cdBlink: 0,
-   cdRay: 0,
-   wave: 1,
-   maxWaves: kind === 'warden' ? 3 : 2,
-   enemies: [],
-   shots: [],
-   hazards: [],
-   beams: [],
-   afterimages: [],
-   pops: [],
-   lamps: [], // Used in warden phase 2
-   banner: '',
-   bannerUntil: 0,
-   shieldHintShown: false,
-   bossPhase: 1,
-   bossBarrier: false,
-   done: false
+   kind, t: 0, hp: maxHp, maxHp, mp: save.mp, maxMp: save.mp, inv: 0.6,
+   x: 150, y: 294, tx: 150, ty: 294, face: 1, dir: 'E', walk: 0, castT: 0,
+   selectedSkill: 'leaf', cdLeaf: 0, cdBlink: 0, cdRay: 0,
+   wave: 1, maxWaves: kind === 'warden' ? 3 : 2,
+   enemies: [], shots: [], hazards: [], beams: [], afterimages: [], pops: [], lamps: [],
+   bannerUntil: 0, shieldHintShown: false, bossPhase: 1, bossBarrier: false, done: false
   };
   state.battle = b;
 
@@ -767,7 +1244,7 @@
    $('battleTitle').textContent = '霜影小搗蛋鬼';
    $('bossBarWrap').hidden = true;
    spawnImpWave(b, 1);
-   setBattleBanner('點敵人或按空白鍵施放「星葉微擊」，走位／瞬移躲開雪球紅圈！', 5);
+   setBattleBanner('點敵人或按空白鍵施放「星葉微擊」，雙擊地面「星步瞬移」閃避雪球！', 5);
   } else if (kind === 'armors') {
    $('battleTitle').textContent = '失控的舊儀仗盔甲';
    $('bossBarWrap').hidden = true;
@@ -777,20 +1254,15 @@
    $('battleTitle').textContent = '極光碼頭｜霜鐘守衛';
    $('bossBarWrap').hidden = false;
    $('bossBarLabel').textContent = '霜鐘守衛（第一階段：破霧）';
-   b.lamps = [
-    { id: 'lampL', x: 170, y: 248, lit: true },
-    { id: 'lampR', x: 470, y: 248, lit: true }
-   ];
+   b.lamps = [{ id: 'lampL', x: 170, y: 248, lit: true }, { id: 'lampR', x: 470, y: 248, lit: true }];
    spawnWardenBoss(b);
    setBattleBanner('躲開霜斬紅區並用「星葉微擊」削弱守衛；燈滅時用「引光術」重燃碼頭燈！', 5.5);
   }
-
   updateBattleHud();
  }
 
  function setBattleBanner(text, dur = 3.2) {
   if (!state.battle) return;
-  state.battle.banner = text;
   state.battle.bannerUntil = state.battle.t + dur;
   $('battleBanner').textContent = text;
   $('battleBanner').style.opacity = '1';
@@ -802,20 +1274,10 @@
   const spdMul = save.easyMode ? 0.72 : 1;
   for (let i = 0; i < count; i++) {
    b.enemies.push({
-    type: 'imp',
-    x: 420 + (i % 2) * 84,
-    y: 256 + i * 26,
-    homeX: 430 + (i % 2) * 70,
-    homeY: 258 + i * 24,
-    hp: 3,
-    maxHp: 3,
-    r: 22,
-    face: -1,
-    walk: Math.random() * 4,
-    atkCd: (1.5 + i * 0.75) / spdMul,
-    hitFlash: 0,
-    stun: 0,
-    shield: false
+    type: 'imp', x: 420 + (i % 2) * 84, y: 256 + i * 26,
+    homeX: 430 + (i % 2) * 70, homeY: 258 + i * 24,
+    hp: 3, maxHp: 3, r: 22, face: -1, walk: Math.random() * 4,
+    atkCd: (1.5 + i * 0.75) / spdMul, hitFlash: 0, stun: 0, shield: false
    });
   }
  }
@@ -825,25 +1287,19 @@
   const spdMul = save.easyMode ? 0.72 : 1;
   if (wave === 1) {
    b.enemies.push({
-    type: 'shield',
-    x: 458, y: 286,
-    hp: 5, maxHp: 5, r: 28, face: -1, walk: 0,
+    type: 'shield', x: 458, y: 286, hp: 5, maxHp: 5, r: 28, face: -1, walk: 0,
     atkCd: 2.2 / spdMul, windup: 0, dashT: 0, dashDx: 0, dashDy: 0,
     hitFlash: 0, stun: 0, shield: true, shieldRegen: 0
    });
   } else {
    b.enemies.push(
     {
-     type: 'shield',
-     x: 426, y: 266,
-     hp: 4, maxHp: 4, r: 27, face: -1, walk: 0,
+     type: 'shield', x: 426, y: 266, hp: 4, maxHp: 4, r: 27, face: -1, walk: 0,
      atkCd: 2.3 / spdMul, windup: 0, dashT: 0, dashDx: 0, dashDy: 0,
      hitFlash: 0, stun: 0, shield: true, shieldRegen: 0
     },
     {
-     type: 'lance',
-     x: 504, y: 306,
-     hp: 4, maxHp: 4, r: 26, face: -1, walk: 1,
+     type: 'lance', x: 504, y: 306, hp: 4, maxHp: 4, r: 26, face: -1, walk: 1,
      atkCd: 1.8 / spdMul, windup: 0, dashT: 0, dashDx: 0, dashDy: 0,
      hitFlash: 0, stun: 0, shield: false, shieldRegen: 0
     }
@@ -854,12 +1310,8 @@
  function spawnWardenBoss(b) {
   const spdMul = save.easyMode ? 0.72 : 1;
   b.enemies.push({
-   type: 'warden',
-   boss: true,
-   x: 472, y: 288,
-   hp: 18, maxHp: 18, r: 34, face: -1, walk: 0,
-   atkCd: 1.9 / spdMul, windup: 0, atkKind: 'slash',
-   hitFlash: 0, stun: 0, shield: false
+   type: 'warden', boss: true, x: 472, y: 288, hp: 18, maxHp: 18, r: 34, face: -1, walk: 0,
+   atkCd: 1.9 / spdMul, windup: 0, hitFlash: 0, stun: 0, shield: false
   });
   spawnFrostBirds(b, 1);
  }
@@ -868,12 +1320,8 @@
   const spdMul = save.easyMode ? 0.72 : 1;
   for (let i = 0; i < count; i++) {
    b.enemies.push({
-    type: 'bird',
-    x: 520 - i * 44,
-    y: 244 + i * 32,
-    hp: 2, maxHp: 2, r: 19, face: -1, walk: i * 1.3,
-    atkCd: (2.2 + i * 0.9) / spdMul,
-    hitFlash: 0, stun: 0, shield: false
+    type: 'bird', x: 520 - i * 44, y: 244 + i * 32, hp: 2, maxHp: 2, r: 19, face: -1, walk: i * 1.3,
+    atkCd: (2.2 + i * 0.9) / spdMul, hitFlash: 0, stun: 0, shield: false
    });
   }
  }
@@ -899,78 +1347,53 @@
   if (!b || b.done || b.cdLeaf > 0) return;
   let tx = targetX, ty = targetY;
   if (tx == null) {
-   // Auto-aim nearest living enemy
    const alive = b.enemies.filter(e => e.hp > 0);
    if (!alive.length) return;
    alive.sort((a, c) => dist(b.x, b.y, a.x, a.y) - dist(b.x, b.y, c.x, c.y));
-   tx = alive[0].x;
-   ty = alive[0].y - 16;
+   tx = alive[0].x; ty = alive[0].y - 16;
   }
-  const dx = tx - b.x;
-  const dy = ty - (b.y - 18);
+  const dx = tx - b.x, dy = ty - (b.y - 18);
   const len = Math.max(1, Math.hypot(dx, dy));
   b.face = dx >= 0 ? 1 : -1;
+  b.dir = dir8(dx, dy, b.dir);
   b.castT = 0.22;
   b.cdLeaf = 0.42;
-  b.shots.push({
-   x: b.x + b.face * 12,
-   y: b.y - 18,
-   vx: (dx / len) * 320,
-   vy: (dy / len) * 320,
-   life: 1.5,
-   rot: 0
-  });
+  earnTech('leaf');
+  b.shots.push({ x: b.x + b.face * 12, y: b.y - 18, vx: (dx / len) * 320, vy: (dy / len) * 320, life: 1.5, rot: 0 });
   SFX.leaf();
  }
 
  function castBlink(tx, ty) {
   const b = state.battle;
   if (!b || b.done) return;
-  if (b.cdBlink > 0) {
-   addBattlePop(b.x, b.y - 44, '瞬移冷卻中', '#b6dcff');
-   return;
-  }
-  if (b.mp < 1) {
-   addBattlePop(b.x, b.y - 44, '魔力不足', '#b6dcff');
-   return;
-  }
+  if (b.cdBlink > 0) return addBattlePop(b.x, b.y - 44, '瞬移冷卻中', '#b6dcff');
+  if (b.mp < 1) return addBattlePop(b.x, b.y - 44, '魔力不足', '#b6dcff');
   const sc = currentScene();
   if (tx == null) {
-   // Directional blink from WASD or away from nearest hazard/enemy
    let mx = (state.keys.ArrowRight || state.keys.KeyD ? 1 : 0) - (state.keys.ArrowLeft || state.keys.KeyA ? 1 : 0);
    let my = (state.keys.ArrowDown || state.keys.KeyS ? 1 : 0) - (state.keys.ArrowUp || state.keys.KeyW ? 1 : 0);
    if (!mx && !my) {
     const threat = b.hazards[0] || b.enemies.find(e => e.hp > 0);
-    if (threat) {
-     mx = b.x - threat.x;
-     my = b.y - threat.y;
-    } else mx = -b.face;
+    if (threat) { mx = b.x - threat.x; my = b.y - threat.y; } else mx = -b.face;
    }
    const l = Math.max(1, Math.hypot(mx, my));
    tx = b.x + (mx / l) * 125;
    ty = b.y + (my / l) * 70;
   }
-  const dx = tx - b.x, dy = ty - b.y;
-  const d = Math.hypot(dx, dy);
-  const maxD = 145;
+  const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy), maxD = 145;
   const nx = clamp(d > maxD ? b.x + (dx / d) * maxD : tx, sc.walkBounds.minX, sc.walkBounds.maxX);
   const ny = clamp(d > maxD ? b.y + (dy / d) * maxD : ty, sc.walkBounds.minY, sc.walkBounds.maxY);
 
   for (let i = 0; i < 6; i++) {
    const f = i / 6;
-   b.afterimages.push({
-    x: b.x + (nx - b.x) * f,
-    y: b.y + (ny - b.y) * f,
-    face: nx >= b.x ? 1 : -1,
-    t: 0, dur: 0.42 + i * 0.04
-   });
+   b.afterimages.push({ x: b.x + (nx - b.x) * f, y: b.y + (ny - b.y) * f, face: nx >= b.x ? 1 : -1, dir: dir8(nx - b.x, ny - b.y, b.dir), t: 0, dur: 0.42 + i * 0.04 });
   }
-  b.x = b.tx = nx;
-  b.y = b.ty = ny;
+  b.x = b.tx = nx; b.y = b.ty = ny;
   b.mp = Math.max(0, b.mp - 1);
   b.cdBlink = 1.5;
-  b.inv = Math.max(b.inv, 0.45);
+  b.inv = Math.max(b.inv, 0.48);
   b.selectedSkill = 'leaf';
+  earnTech('blink');
   spawnBurst(nx, ny - 16, '#84ecff', 10);
   SFX.blink();
  }
@@ -978,37 +1401,19 @@
  function castRay(clickX, clickY) {
   const b = state.battle;
   if (!b || b.done) return;
-  if (b.cdRay > 0) {
-   addBattlePop(b.x, b.y - 44, '引光冷卻中', '#ffe79e');
-   return;
-  }
-  if (b.mp < 1) {
-   addBattlePop(b.x, b.y - 44, '魔力不足', '#ffe79e');
-   return;
-  }
+  if (b.cdRay > 0) return addBattlePop(b.x, b.y - 44, '引光冷卻中', '#ffe79e');
+  if (b.mp < 1) return addBattlePop(b.x, b.y - 44, '魔力不足', '#ffe79e');
 
-  // Priority target selection: 1) clicked/nearest unlit pier lamp, 2) clicked/nearest shielded enemy, 3) nearest enemy
-  let target = null;
-  let targetKind = 'enemy';
-
+  let target = null, targetKind = 'enemy';
   const unlitLamps = b.lamps.filter(lp => !lp.lit);
   if (unlitLamps.length) {
-   if (clickX != null) {
-    unlitLamps.sort((a, c) => dist(clickX, clickY, a.x, a.y) - dist(clickX, clickY, c.x, c.y));
-   } else {
-    unlitLamps.sort((a, c) => dist(b.x, b.y, a.x, a.y) - dist(b.x, b.y, c.x, c.y));
-   }
-   target = unlitLamps[0];
-   targetKind = 'lamp';
+   unlitLamps.sort((a, c) => dist(clickX ?? b.x, clickY ?? b.y, a.x, a.y) - dist(clickX ?? b.x, clickY ?? b.y, c.x, c.y));
+   target = unlitLamps[0]; targetKind = 'lamp';
   } else {
    const shielded = b.enemies.filter(e => e.hp > 0 && e.shield);
    const pool = shielded.length ? shielded : b.enemies.filter(e => e.hp > 0);
    if (!pool.length) return;
-   if (clickX != null) {
-    pool.sort((a, c) => dist(clickX, clickY, a.x, a.y - 16) - dist(clickX, clickY, c.x, c.y - 16));
-   } else {
-    pool.sort((a, c) => dist(b.x, b.y, a.x, a.y) - dist(b.x, b.y, c.x, c.y));
-   }
+   pool.sort((a, c) => dist(clickX ?? b.x, clickY ?? b.y, a.x, a.y - 16) - dist(clickX ?? b.x, clickY ?? b.y, c.x, c.y - 16));
    target = pool[0];
   }
 
@@ -1017,34 +1422,23 @@
   b.castT = 0.34;
   b.face = target.x >= b.x ? 1 : -1;
   b.selectedSkill = 'leaf';
-  b.beams.push({
-   x1: b.x + b.face * 10,
-   y1: b.y - 24,
-   x2: target.x,
-   y2: targetKind === 'lamp' ? target.y - 18 : target.y - 22,
-   t: 0, dur: 0.55
-  });
+  earnTech('ray');
+  b.beams.push({ x1: b.x + b.face * 10, y1: b.y - 24, x2: target.x, y2: targetKind === 'lamp' ? target.y - 18 : target.y - 22, t: 0, dur: 0.55 });
   SFX.ray();
 
   if (targetKind === 'lamp') {
    target.lit = true;
    spawnBurst(target.x, target.y - 18, '#ffe07a', 16);
    addBattlePop(target.x, target.y - 42, '✦ 碼頭燈點亮！', '#ffe68c');
-   const allLit = b.lamps.every(lp => lp.lit);
-   if (allLit && b.bossBarrier) {
+   if (b.lamps.every(lp => lp.lit) && b.bossBarrier) {
     const boss = b.enemies.find(e => e.boss && e.hp > 0);
     if (boss) {
-     b.bossBarrier = false;
-     boss.shield = false;
-     boss.stun = 4.2;
-     boss.hitFlash = 0.4;
+     b.bossBarrier = false; boss.shield = false; boss.stun = 4.2; boss.hitFlash = 0.4;
      b.beams.push(
       { x1: b.lamps[0].x, y1: b.lamps[0].y - 20, x2: boss.x, y2: boss.y - 24, t: 0, dur: 0.85 },
       { x1: b.lamps[1].x, y1: b.lamps[1].y - 20, x2: boss.x, y2: boss.y - 24, t: 0, dur: 0.85 }
      );
-     state.flashAlpha = 0.38;
-     state.flashCol = '#ffe99a';
-     state.screenShake = 0.25;
+     state.flashAlpha = 0.38; state.flashCol = '#ffe99a'; state.screenShake = 0.25;
      SFX.breakShield();
      addBattlePop(boss.x, boss.y - 54, '寒霜結界瓦解！', '#ffe994');
      setBattleBanner('雙燈齊亮，寒霜結界碎裂！快趁現在用「星葉微擊」攻擊守衛！', 4.2);
@@ -1053,21 +1447,15 @@
    } else {
     setBattleBanner('亮起一盞了！快用「引光術」點亮另一盞熄滅的燈柱！', 3.4);
    }
+  } else if (target.shield) {
+   target.shield = false; target.stun = 3.6; target.hitFlash = 0.35; target.shieldRegen = 7.5;
+   spawnBurst(target.x, target.y - 20, '#ffe68a', 16);
+   SFX.breakShield();
+   addBattlePop(target.x, target.y - 48, '✦ 破除寒霧盾！', '#ffe98f');
+   setBattleBanner('莉亞｜漂亮！寒霧盾融化了，快用「星葉微擊」追擊！', 3);
   } else {
-   if (target.shield) {
-    target.shield = false;
-    target.stun = 3.6;
-    target.hitFlash = 0.35;
-    target.shieldRegen = 7.5;
-    spawnBurst(target.x, target.y - 20, '#ffe68a', 16);
-    SFX.breakShield();
-    addBattlePop(target.x, target.y - 48, '✦ 破除寒霧盾！', '#ffe98f');
-    setBattleBanner('莉亞｜漂亮！寒霧盾融化了，快用「星葉微擊」追擊！', 3);
-   } else {
-    // Gentle light damage + brief stagger even on unshielded targets
-    damageEnemy(b, target, 1, '#ffe694', '引光 -1');
-    target.stun = Math.max(target.stun, 1.1);
-   }
+   damageEnemy(b, target, 1, '#ffe694', '引光 -1');
+   target.stun = Math.max(target.stun, 1.1);
   }
  }
 
@@ -1078,28 +1466,19 @@
   addBattlePop(e.x, e.y - 38, label || ('-' + dmg), col);
   SFX.hit();
 
-  // Boss phase transitions
   if (e.boss && e.hp > 0) {
    if (b.bossPhase === 1 && e.hp <= 10) {
-    b.bossPhase = 2;
-    b.bossBarrier = true;
-    e.shield = true;
-    e.windup = 0;
-    b.hazards = [];
+    b.bossPhase = 2; b.bossBarrier = true; e.shield = true; e.windup = 0; b.hazards = [];
     b.lamps.forEach(lp => { lp.lit = false; });
-    state.screenShake = 0.28;
-    state.flashAlpha = 0.3;
-    state.flashCol = '#9ee8ff';
+    state.screenShake = 0.28; state.flashAlpha = 0.3; state.flashCol = '#9ee8ff';
     $('bossBarLabel').textContent = '霜鐘守衛（第二階段：寒霜結界）';
     setBattleBanner('兩盞碼頭燈被吹熄了！用「引光術」（2/E 或點燈柱）重燃雙燈破除結界！', 6);
    } else if (b.bossPhase === 2 && !b.bossBarrier && e.hp <= 5) {
-    b.bossPhase = 3;
-    spawnFrostBirds(b, 1);
+    b.bossPhase = 3; spawnFrostBirds(b, 1);
     $('bossBarLabel').textContent = '霜鐘守衛（最終階段：冬夜收尾）';
     setBattleBanner('伊諾｜守衛快停下來了！避開環狀霜波，再來幾記星葉微擊！', 4.5);
    }
   }
-
   if (e.hp <= 0) {
    spawnBurst(e.x, e.y - 20, '#ffe394', 18);
    checkBattleProgress(b);
@@ -1110,44 +1489,28 @@
   if (b.inv > 0 || b.done) return;
   b.hp = Math.max(0, b.hp - 1);
   b.inv = 1.25;
-  state.screenShake = 0.24;
-  state.flashAlpha = 0.26;
-  state.flashCol = '#ff7b8e';
+  state.screenShake = 0.24; state.flashAlpha = 0.26; state.flashCol = '#ff7b8e';
   SFX.hurt();
   addBattlePop(b.x, b.y - 44, '-1 ♥', '#ff8e9e');
   if (msg) setBattleBanner(msg, 2.8);
-  if (b.hp <= 0) {
-   b.done = true;
-   showBattleRetry(b.kind);
-  }
+  if (b.hp <= 0) { b.done = true; showBattleRetry(b.kind); }
  }
 
  function checkBattleProgress(b) {
   const remaining = b.enemies.filter(e => e.hp > 0);
   if (b.kind === 'imps') {
    if (!remaining.length) {
-    if (b.wave === 1) {
-     setBattleBanner('奪回第一批常青枝！最後幾隻小搗蛋鬼跑出來了！', 3.4);
-     spawnImpWave(b, 2);
-    } else {
-     winBattle(b);
-    }
+    if (b.wave === 1) { setBattleBanner('奪回第一批常青枝！最後幾隻小搗蛋鬼跑出來了！', 3.4); spawnImpWave(b, 2); }
+    else winBattle(b);
    }
   } else if (b.kind === 'armors') {
    if (!remaining.length) {
-    if (b.wave === 1) {
-     setBattleBanner('第一副盔甲停下了！盾衛與長槍衛一起步出紅地毯！', 3.6);
-     spawnArmorWave(b, 2);
-    } else {
-     winBattle(b);
-    }
+    if (b.wave === 1) { setBattleBanner('第一副盔甲停下了！盾衛與長槍衛一起步出紅地毯！', 3.6); spawnArmorWave(b, 2); }
+    else winBattle(b);
    }
   } else if (b.kind === 'warden') {
    const boss = b.enemies.find(e => e.boss);
-   if (boss && boss.hp <= 0) {
-    b.enemies.forEach(e => { e.hp = 0; });
-    winBattle(b);
-   }
+   if (boss && boss.hp <= 0) { b.enemies.forEach(e => { e.hp = 0; }); winBattle(b); }
   }
  }
 
@@ -1167,74 +1530,52 @@
    </div>
   `;
   $('retryNow').onclick = () => { SFX.click(); startBattle(kind); };
-  $('retryEasy').onclick = () => {
-   SFX.click();
-   save.easyMode = true;
-   persist();
-   startBattle(kind);
-  };
-  $('retryBack').onclick = () => {
-   SFX.click();
-   state.battle = null;
-   closeModal();
-   hudEl.hidden = false;
-   labelsEl.hidden = false;
-   state.mode = 'explore';
-   refreshHud();
-  };
+  $('retryEasy').onclick = () => { SFX.click(); save.easyMode = true; persist(); startBattle(kind); };
+  $('retryBack').onclick = () => { SFX.click(); state.battle = null; resumeExplore(); };
  }
 
  function winBattle(b) {
   b.done = true;
   SFX.win();
-  state.flashAlpha = 0.42;
-  state.flashCol = '#ffe9a8';
-
+  state.flashAlpha = 0.42; state.flashCol = '#ffe9a8';
   setTimeout(() => {
    const kind = b.kind;
    state.battle = null;
    battleHudEl.hidden = true;
-   hudEl.hidden = false;
-   labelsEl.hidden = false;
-
    if (kind === 'imps') {
-    lightLamp(0);
-    unlockCodex('evergreen');
+    lightLamp(0); unlockCodex('evergreen'); grantKeepsake('twig');
+    addMemory('從紅歪帽小搗蛋鬼手裡奪回常青枝，點亮中庭第一盞冬夜燈。');
     say([
      '歪帽小搗蛋鬼丟下滿懷的冷杉枝與小蠟燭，一溜煙鑽回雪堆不見了！',
      '你和洛恩把常青枝掛上中庭冷杉樹，伊諾順手點亮了枝頭的星燈——暖金色的光灑滿雪夜中庭。',
      '洛恩｜常青枝亮起來了。不管是古老的農神節、耶魯節，還是今天的聖誕夜，人們把綠色和光帶進最冷的季節，都是在約定春天會回來。',
      'Bes 滿意地搖了搖尾巴。右邊通往「星光大廳」的拱門敞開了！'
-    ], () => refreshHud());
+    ]);
    } else if (kind === 'armors') {
-    lightLamp(1);
-    unlockCodex('dec25');
+    lightLamp(1); unlockCodex('dec25'); grantKeepsake('prismPin');
+    addMemory('用引光術融化大廳儀仗盔甲的寒霧盾，聽見十二月二十五日與伯利恆之星的由來。');
     say([
      '隨著暖金星光流過大廳，兩副儀仗盔甲緩緩收劍行禮，安靜退回石柱旁。',
      '星辰儀重新轉動，一束明亮的星光自穹頂投下，映在舊曆書「十二月二十五日」那一頁上。',
      '莉亞｜原來如此……即使古人沒記下精確生日，西元四世紀大家還是選在冬至後的這一天，把『歸來的太陽』和『伯利恆之星』化作彼此守望的記號。',
      '伊諾｜走吧，聞到香味了嗎？柚婆在右邊的「暖爐廚房」煮好熱湯等我們了！'
-    ], () => refreshHud());
+    ]);
    } else if (kind === 'warden') {
-    lightLamp(3);
-    unlockCodex('fourlamps');
-    save.cleared = true;
-    persist();
+    lightLamp(3); unlockCodex('fourlamps'); grantKeepsake('boatFlag');
+    addMemory('在極光冬湖碼頭重燃雙燈平息霜鐘守衛，點亮了第四盞留給晚歸者的冬夜燈。');
+    save.cleared = true; persist();
     say([
      '溫暖的金光沿著碼頭兩側星燈匯聚到守冬燈柱上！霜鐘守衛手中的寒霜徹底融解，向湖面點了點頭，化作一陣安靜飄散的雪光。',
      '碼頭盡頭的第四盞燈轟然點亮，倒映在極光下的冬湖上，替所有晚歸的船照出清晰航道。',
      '洛恩｜常青枝、十二月二十五日的星光、壁爐長襪裡的匿名心意，還有今晚這盞留給晚歸者的燈……',
      '伊諾｜原來聖誕節的起源不是某一個人的規定，是好幾個時代的人，在最冷的夜裡一起留給彼此的光啊。',
      'Bes 慢吞吞從乾屋簷下走出來，把那隻暖呼呼的舊毛線襪推到你的鞋邊，靠著你坐下。'
-    ], () => {
-     refreshHud();
-     showEnding();
-    });
+    ], () => showEnding());
    }
   }, 650);
  }
 
- // ---- Battle Update Loop ----
+ // ---- Battle Update ----
  function updateBattle(dt) {
   const b = state.battle;
   if (!b || b.done) return;
@@ -1247,11 +1588,9 @@
   b.cdLeaf = Math.max(0, b.cdLeaf - dt);
   b.cdBlink = Math.max(0, b.cdBlink - dt);
   b.cdRay = Math.max(0, b.cdRay - dt);
-  b.mp = Math.min(b.maxMp, b.mp + dt * 0.9);
-
+  b.mp = Math.min(b.maxMp, b.mp + dt * 0.95);
   if (b.t > b.bannerUntil) $('battleBanner').style.opacity = '0.86';
 
-  // Player movement (WASD/Arrows override click-target)
   const kx = (state.keys.ArrowRight || state.keys.KeyD ? 1 : 0) - (state.keys.ArrowLeft || state.keys.KeyA ? 1 : 0);
   const ky = (state.keys.ArrowDown || state.keys.KeyS ? 1 : 0) - (state.keys.ArrowUp || state.keys.KeyW ? 1 : 0);
   const pSpd = 148;
@@ -1259,46 +1598,35 @@
    const l = Math.hypot(kx, ky);
    b.x = clamp(b.x + (kx / l) * pSpd * dt, sc.walkBounds.minX, sc.walkBounds.maxX);
    b.y = clamp(b.y + (ky / l) * (pSpd * 0.72) * dt, sc.walkBounds.minY, sc.walkBounds.maxY);
-   b.tx = b.x;
-   b.ty = b.y;
+   b.tx = b.x; b.ty = b.y;
    if (kx) b.face = kx > 0 ? 1 : -1;
+   b.dir = dir8(kx, ky, b.dir);
    b.walk += dt * 7;
   } else {
-   const dx = b.tx - b.x, dy = b.ty - b.y;
-   const d = Math.hypot(dx, dy);
+   const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy);
    if (d > 4) {
     const step = Math.min(d, pSpd * dt);
     b.x = clamp(b.x + (dx / d) * step, sc.walkBounds.minX, sc.walkBounds.maxX);
     b.y = clamp(b.y + (dy / d) * step, sc.walkBounds.minY, sc.walkBounds.maxY);
     if (Math.abs(dx) > 2) b.face = dx > 0 ? 1 : -1;
+    b.dir = dir8(dx, dy, b.dir);
     b.walk += dt * 7;
-   } else {
-    b.walk = 0;
-   }
+   } else b.walk = 0;
   }
 
-  // Update Shots (星葉微擊)
   for (let i = b.shots.length - 1; i >= 0; i--) {
    const s = b.shots[i];
-   s.x += s.vx * dt;
-   s.y += s.vy * dt;
-   s.life -= dt;
-   s.rot += dt * 14;
+   s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; s.rot += dt * 14;
    let hit = false;
    for (const e of b.enemies) {
     if (e.hp <= 0) continue;
     if (dist(s.x, s.y, e.x, e.y - 18) < e.r + 10) {
      hit = true;
      if (e.shield) {
-      SFX.clink();
-      spawnBurst(s.x, s.y, '#9be8ff', 6);
+      SFX.clink(); spawnBurst(s.x, s.y, '#9be8ff', 6);
       addBattlePop(e.x, e.y - 44, '寒霧盾彈開！', '#9ee8ff');
-      if (e.boss && b.bossBarrier) {
-       setBattleBanner('結界擋住了星葉！先對熄滅的碼頭燈柱施放「引光術」（2/E）！', 4);
-      } else if (!b.shieldHintShown) {
-       b.shieldHintShown = true;
-       setBattleBanner('莉亞｜盾面太冷會彈開星葉！先按「引光術」（2/E 或點右下金燈）照暖破盾！', 4.5);
-      }
+      if (e.boss && b.bossBarrier) setBattleBanner('結界擋住了星葉！先對熄滅的碼頭燈柱施放「引光術」（2/E）！', 4);
+      else if (!b.shieldHintShown) { b.shieldHintShown = true; setBattleBanner('莉亞｜盾面太冷會彈開星葉！先按「引光術」（2/E 或點右下金燈）照暖破盾！', 4.5); }
      } else {
       const dmg = e.stun > 0 ? 2 : 1;
       damageEnemy(b, e, dmg, e.stun > 0 ? '#ffe988' : '#a8ffbf', e.stun > 0 ? '破防 -2!' : '-1');
@@ -1306,185 +1634,100 @@
      break;
     }
    }
-   if (hit || s.life <= 0 || s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) {
-    b.shots.splice(i, 1);
-   }
+   if (hit || s.life <= 0 || s.x < -20 || s.x > W + 20 || s.y < -20 || s.y > H + 20) b.shots.splice(i, 1);
   }
 
-  // Update Enemies
   for (const e of b.enemies) {
    if (e.hp <= 0) continue;
    e.hitFlash = Math.max(0, e.hitFlash - dt);
    e.walk += dt * 4.5;
-   if (e.stun > 0) {
-    e.stun = Math.max(0, e.stun - dt);
-    continue;
-   }
+   if (e.stun > 0) { e.stun = Math.max(0, e.stun - dt); continue; }
 
    if (e.type === 'imp') {
-    // Scuttles playfully and lobs telegraphed snowballs
     const targetX = clamp(e.homeX + Math.sin(b.t * 1.4 + e.homeY) * 58, 220, 585);
     const targetY = clamp(e.homeY + Math.cos(b.t * 1.8 + e.homeX) * 26, 250, 326);
-    const dx = targetX - e.x, dy = targetY - e.y;
-    e.x += dx * dt * 1.8 * spdMul;
-    e.y += dy * dt * 1.8 * spdMul;
+    e.x += (targetX - e.x) * dt * 1.8 * spdMul;
+    e.y += (targetY - e.y) * dt * 1.8 * spdMul;
     e.face = b.x >= e.x ? 1 : -1;
     e.atkCd -= dt;
     if (e.atkCd <= 0) {
      e.atkCd = (2.1 + Math.random() * 0.9) / spdMul;
-     b.hazards.push({
-      kind: 'snowball',
-      sx: e.x, sy: e.y - 20,
-      x: clamp(b.x + (Math.random() - 0.5) * 32, 60, 580),
-      y: clamp(b.y + (Math.random() - 0.5) * 18, 252, 330),
-      r: 28,
-      t: 0,
-      dur: 1.05 / spdMul,
-      triggered: false
-     });
+     b.hazards.push({ kind: 'snowball', sx: e.x, sy: e.y - 20, x: clamp(b.x + (Math.random() - 0.5) * 32, 60, 580), y: clamp(b.y + (Math.random() - 0.5) * 18, 252, 330), r: 28, t: 0, dur: 1.05 / spdMul, triggered: false });
     }
    } else if (e.type === 'shield' || e.type === 'lance') {
     if (e.shieldRegen > 0) {
      e.shieldRegen -= dt;
-     if (e.shieldRegen <= 0 && e.type === 'shield') {
-      e.shield = true;
-      addBattlePop(e.x, e.y - 44, '寒霧護盾重聚', '#9de8ff');
-     }
+     if (e.shieldRegen <= 0 && e.type === 'shield') { e.shield = true; addBattlePop(e.x, e.y - 44, '寒霧護盾重聚', '#9de8ff'); }
     }
     if (e.dashT > 0) {
      e.dashT -= dt;
      e.x = clamp(e.x + e.dashDx * dt, sc.walkBounds.minX, sc.walkBounds.maxX);
      e.y = clamp(e.y + e.dashDy * dt, sc.walkBounds.minY, sc.walkBounds.maxY);
-     if (dist(e.x, e.y, b.x, b.y) < e.r + 14) {
-      damagePlayer(b, '莉亞｜紅光路線出現時，往上下走開或按「瞬移」閃避！');
-     }
+     if (dist(e.x, e.y, b.x, b.y) < e.r + 14) damagePlayer(b, '莉亞｜紅光路線出現時，雙擊地面瞬移就能閃過！');
     } else if (e.windup > 0) {
      e.windup -= dt;
-     if (e.windup <= 0) {
-      e.dashT = 0.42;
-      SFX.click();
-     }
+     if (e.windup <= 0) { e.dashT = 0.42; SFX.click(); }
     } else {
-     const dx = b.x - e.x, dy = b.y - e.y;
-     const d = Math.max(1, Math.hypot(dx, dy));
+     const dx = b.x - e.x, dy = b.y - e.y, d = Math.max(1, Math.hypot(dx, dy));
      e.face = dx >= 0 ? 1 : -1;
-     if (d > 110) {
-      e.x += (dx / d) * 36 * spdMul * dt;
-      e.y += (dy / d) * 26 * spdMul * dt;
-     }
+     if (d > 110) { e.x += (dx / d) * 36 * spdMul * dt; e.y += (dy / d) * 26 * spdMul * dt; }
      e.atkCd -= dt;
      if (e.atkCd <= 0) {
       e.atkCd = (e.type === 'lance' ? 2.5 : 3.1) / spdMul;
       e.windup = 0.85 / spdMul;
       const spd = (e.type === 'lance' ? 290 : 210) * spdMul;
-      e.dashDx = (dx / d) * spd;
-      e.dashDy = (dy / d) * (spd * 0.55);
-      b.hazards.push({
-       kind: 'line',
-       x1: e.x, y1: e.y,
-       x2: clamp(e.x + e.dashDx * 0.44, 52, 588),
-       y2: clamp(e.y + e.dashDy * 0.44, 240, 334),
-       t: 0, dur: e.windup,
-       triggered: false
-      });
+      e.dashDx = (dx / d) * spd; e.dashDy = (dy / d) * (spd * 0.55);
+      b.hazards.push({ kind: 'line', x1: e.x, y1: e.y, x2: clamp(e.x + e.dashDx * 0.44, 52, 588), y2: clamp(e.y + e.dashDy * 0.44, 240, 334), t: 0, dur: e.windup, triggered: false });
      }
     }
    } else if (e.type === 'bird') {
-    const orbitX = clamp(b.x + Math.cos(b.t * 1.9 + e.walk) * 115, 70, 575);
-    const orbitY = clamp(252 + Math.sin(b.t * 2.3) * 32, 236, 314);
-    e.x += (orbitX - e.x) * dt * 2.1 * spdMul;
-    e.y += (orbitY - e.y) * dt * 2.1 * spdMul;
+    const ox = clamp(b.x + Math.cos(b.t * 1.9 + e.walk) * 115, 70, 575);
+    const oy = clamp(252 + Math.sin(b.t * 2.3) * 32, 236, 314);
+    e.x += (ox - e.x) * dt * 2.1 * spdMul; e.y += (oy - e.y) * dt * 2.1 * spdMul;
     e.face = b.x >= e.x ? 1 : -1;
     e.atkCd -= dt;
     if (e.atkCd <= 0) {
      e.atkCd = 2.8 / spdMul;
-     b.hazards.push({
-      kind: 'snowball',
-      sx: e.x, sy: e.y - 16,
-      x: clamp(b.x, 60, 580),
-      y: clamp(b.y, 256, 332),
-      r: 25,
-      t: 0,
-      dur: 1.0 / spdMul,
-      triggered: false
-     });
+     b.hazards.push({ kind: 'snowball', sx: e.x, sy: e.y - 16, x: clamp(b.x, 60, 580), y: clamp(b.y, 256, 332), r: 25, t: 0, dur: 1.0 / spdMul, triggered: false });
     }
    } else if (e.type === 'warden') {
-    const dx = b.x - e.x, dy = b.y - e.y;
-    const d = Math.max(1, Math.hypot(dx, dy));
-    e.face = dx >= 0 ? 1 : -1;
-    const anchorX = b.bossBarrier ? 320 : clamp(b.x + (b.x < 320 ? 130 : -130), 110, 530);
-    const anchorY = 286;
-    e.x += (anchorX - e.x) * dt * 0.85 * spdMul;
-    e.y += (anchorY - e.y) * dt * 0.85 * spdMul;
-
+    e.face = b.x >= e.x ? 1 : -1;
+    const ax = b.bossBarrier ? 320 : clamp(b.x + (b.x < 320 ? 130 : -130), 110, 530);
+    e.x += (ax - e.x) * dt * 0.85 * spdMul;
+    e.y += (286 - e.y) * dt * 0.85 * spdMul;
     e.atkCd -= dt;
     if (e.atkCd <= 0) {
      if (b.bossPhase === 3 && Math.random() < 0.55) {
       e.atkCd = 2.6 / spdMul;
-      b.hazards.push({
-       kind: 'ring',
-       x: e.x, y: e.y,
-       r: 20, maxR: 155,
-       t: 0, dur: 1.45 / spdMul,
-       triggered: false
-      });
+      b.hazards.push({ kind: 'ring', x: e.x, y: e.y, r: 20, maxR: 155, t: 0, dur: 1.45 / spdMul, triggered: false });
      } else {
       e.atkCd = (b.bossBarrier ? 2.5 : 2.1) / spdMul;
-      // Dual telegraphed frost bursts
       const count = b.bossPhase >= 2 ? 2 : 1;
       for (let k = 0; k < count; k++) {
-       b.hazards.push({
-        kind: 'snowball',
-        sx: e.x, sy: e.y - 30,
-        x: clamp(b.x + (k ? (Math.random() - 0.5) * 95 : 0), 62, 578),
-        y: clamp(b.y + (k ? (Math.random() - 0.5) * 38 : 0), 258, 332),
-        r: 33,
-        t: 0,
-        dur: 1.15 / spdMul,
-        triggered: false
-       });
+       b.hazards.push({ kind: 'snowball', sx: e.x, sy: e.y - 30, x: clamp(b.x + (k ? (Math.random() - 0.5) * 95 : 0), 62, 578), y: clamp(b.y + (k ? (Math.random() - 0.5) * 38 : 0), 258, 332), r: 33, t: 0, dur: 1.15 / spdMul, triggered: false });
       }
      }
     }
    }
   }
 
-  // Update Hazards
   for (let i = b.hazards.length - 1; i >= 0; i--) {
    const hz = b.hazards[i];
    hz.t += dt;
    if (hz.kind === 'snowball' && hz.t >= hz.dur && !hz.triggered) {
     hz.triggered = true;
     spawnBurst(hz.x, hz.y, '#c4f0ff', 10);
-    if (dist(b.x, b.y, hz.x, hz.y) < hz.r) {
-     damagePlayer(b, '伊諾｜小心紅圈！提早走開或按「瞬移」就能閃過！');
-    }
+    if (dist(b.x, b.y, hz.x, hz.y) < hz.r) damagePlayer(b, '伊諾｜小心紅圈！提早走開或雙擊地面瞬移！');
    } else if (hz.kind === 'ring') {
-    const p = hz.t / hz.dur;
-    const curR = 24 + (hz.maxR - 24) * p;
-    const dd = dist(b.x, b.y, hz.x, hz.y);
-    if (p > 0.22 && Math.abs(dd - curR) < 13) {
-     damagePlayer(b, '洛恩｜霜波擴開時，朝中心或外側按「瞬移」穿過去！');
-    }
+    const p = hz.t / hz.dur, curR = 24 + (hz.maxR - 24) * p;
+    if (p > 0.22 && Math.abs(dist(b.x, b.y, hz.x, hz.y) - curR) < 13) damagePlayer(b, '洛恩｜霜波擴開時，雙擊地面瞬移穿過去！');
    }
    if (hz.t >= hz.dur + 0.16) b.hazards.splice(i, 1);
   }
 
-  // Update Beams & Afterimages & Pops
-  for (let i = b.beams.length - 1; i >= 0; i--) {
-   b.beams[i].t += dt;
-   if (b.beams[i].t >= b.beams[i].dur) b.beams.splice(i, 1);
-  }
-  for (let i = b.afterimages.length - 1; i >= 0; i--) {
-   b.afterimages[i].t += dt;
-   if (b.afterimages[i].t >= b.afterimages[i].dur) b.afterimages.splice(i, 1);
-  }
-  for (let i = b.pops.length - 1; i >= 0; i--) {
-   b.pops[i].t += dt;
-   if (b.pops[i].t >= b.pops[i].dur) b.pops.splice(i, 1);
-  }
-
+  for (let i = b.beams.length - 1; i >= 0; i--) { b.beams[i].t += dt; if (b.beams[i].t >= b.beams[i].dur) b.beams.splice(i, 1); }
+  for (let i = b.afterimages.length - 1; i >= 0; i--) { b.afterimages[i].t += dt; if (b.afterimages[i].t >= b.afterimages[i].dur) b.afterimages.splice(i, 1); }
+  for (let i = b.pops.length - 1; i >= 0; i--) { b.pops[i].t += dt; if (b.pops[i].t >= b.pops[i].dur) b.pops.splice(i, 1); }
   updateBattleHud();
  }
 
@@ -1495,142 +1738,100 @@
   $('battleMp').textContent = '✦ ' + Math.floor(b.mp);
   if (b.kind === 'warden') {
    const boss = b.enemies.find(e => e.boss);
-   const pct = boss ? clamp((boss.hp / boss.maxHp) * 100, 0, 100) : 0;
-   $('bossBarFill').style.width = pct + '%';
+   $('bossBarFill').style.width = (boss ? clamp((boss.hp / boss.maxHp) * 100, 0, 100) : 0) + '%';
    const litCnt = b.lamps.filter(l => l.lit).length;
    $('battleProg').textContent = b.bossBarrier ? `點亮碼頭燈 ${litCnt}/2` : `階段 ${b.bossPhase}/3`;
   } else {
-   const alive = b.enemies.filter(e => e.hp > 0).length;
-   $('battleProg').textContent = `波次 ${b.wave}/${b.maxWaves} · 剩 ${alive}`;
+   $('battleProg').textContent = `波次 ${b.wave}/${b.maxWaves} · 剩 ${b.enemies.filter(e => e.hp > 0).length}`;
   }
-
-  const updateBtn = (id, key, cd) => {
+  const setBtn = (id, key, cd) => {
    const el = $(id);
    el.classList.toggle('selected', b.selectedSkill === key);
    el.classList.toggle('cooling', cd > 0);
    $('cd_' + key).textContent = cd > 0.05 ? cd.toFixed(1) : '';
   };
-  updateBtn('sk_leaf', 'leaf', b.cdLeaf);
-  updateBtn('sk_blink', 'blink', b.cdBlink);
-  updateBtn('sk_ray', 'ray', b.cdRay);
+  setBtn('sk_leaf', 'leaf', b.cdLeaf);
+  setBtn('sk_blink', 'blink', b.cdBlink);
+  setBtn('sk_ray', 'ray', b.cdRay);
  }
 
- // ---- Codex / Menu / Ending Modals ----
- function openCodex() {
-  if (state.mode === 'battle') return;
-  state.mode = 'modal';
-  modalEl.className = '';
-  modalEl.innerHTML = `
-   <div class="panel">
-    <button class="panelClose" id="cxClose">×</button>
-    <h2>冬夜起源手札（${save.codex.length}/4）</h2>
-    <p class="fine">隨著四盞冬夜燈火點亮，聖誕節跨越千年的起源故事會一一收錄在這裡。</p>
-    <div class="codexGrid">
-     ${DATA.codex.map(entry => {
-      const unlocked = save.codex.includes(entry.id);
-      return `
-       <div class="codexCard ${unlocked ? '' : 'locked'}">
-        <span class="era">${unlocked ? entry.era : '尚未點亮對應燈火'}</span>
-        <h3>${unlocked ? entry.title : '？？？'}</h3>
-        <p>${unlocked ? entry.summary : '繼續與同伴探索冬夜場景、點亮燈火後解鎖。'}</p>
-       </div>
-      `;
-     }).join('')}
-    </div>
-   </div>
-  `;
-  $('cxClose').onclick = () => { SFX.click(); closeModal(); state.mode = 'explore'; refreshHud(); };
- }
-
+ // ---- Menu & Ending ----
  function openMenu() {
   const inBattle = !!state.battle;
   state.mode = 'modal';
+  hudEl.hidden = true;
+  labelsEl.hidden = true;
   if (inBattle) battleHudEl.hidden = true;
   modalEl.className = '';
   modalEl.innerHTML = `
-   <div class="panel" style="max-width:34em">
-    <button class="panelClose" id="mnClose">×</button>
-    <h2>${inBattle ? '戰鬥暫停' : '冬夜選單'}</h2>
-    <div class="menuRow">
+   <div class="panel menuPopup" style="width:min(76%,34em)">
+    <button class="closeX" id="mnClose" aria-label="關閉">×</button>
+    <h2>${inBattle ? '戰鬥暫停' : '旅途選單'}</h2>
+    <div class="hr"></div>
+    <div class="menuRow" style="justify-content:center">
      <button class="main" id="mnResume">${inBattle ? '繼續戰鬥' : '繼續探索'}</button>
-     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : ''}
-     <button id="mnEasy">${save.easyMode ? '輕鬆模式：開（♥×8）' : '輕鬆模式：關（♥×5）'}</button>
-     <button id="mnMute">${muted ? '音效：已靜音' : '音效：開啟中'}</button>
+     ${inBattle ? `<button id="mnRetryBattle">重試本場戰鬥</button>` : `<button id="mnBag">打開我的背包 (J)</button>`}
+     <button id="mnEasy">${save.easyMode ? '輕鬆模式：開 ♥×8' : '輕鬆模式：關 ♥×5'}</button>
+     <button id="mnTags">${save.tags ? '僅移過顯示名稱' : '顯示所有物件名稱'}</button>
+     <button id="mnMute">${muted ? '♫ 音樂關閉' : '♫ 音樂開啟'}</button>
+     <button id="mnFull">切換全螢幕</button>
     </div>
     <hr class="hr">
     <h3>快速前往場景／重玩戰鬥</h3>
-    <div class="menuRow">
+    <div class="menuRow" style="justify-content:center">
      ${DATA.scenes.map((sc, i) => `<button class="smallBtn" data-sc="${i}">${sc.title}</button>`).join('')}
     </div>
-    <div class="menuRow">
+    <div class="menuRow" style="justify-content:center">
      <button class="smallBtn" data-bt="imps">戰鬥① 霜影小搗蛋鬼</button>
      <button class="smallBtn" data-bt="armors">戰鬥② 失控舊儀仗盔甲</button>
      <button class="smallBtn" data-bt="warden">戰鬥③ 霜鐘守衛</button>
     </div>
     <hr class="hr">
-    <div class="menuRow">
-     <button class="smallBtn" id="mnTitle">回標題畫面</button>
+    <div class="menuRow" style="justify-content:center">
+     <button class="smallBtn" id="mnTitle">存檔並回首頁</button>
      <button class="smallBtn" id="mnReset">清除存檔重玩</button>
     </div>
+    <small>WASD / 方向鍵移動 · E 互動 · M 星光指引 · B 陪 Bes · J 背包 · 戰鬥雙擊地面瞬移</small>
    </div>
   `;
   const resumeFn = () => {
    SFX.click();
-   closeModal();
-   if (inBattle) {
-    battleHudEl.hidden = false;
-    state.mode = 'battle';
-   } else {
-    state.mode = 'explore';
-    refreshHud();
-   }
+   if (inBattle) { closeModal(); battleHudEl.hidden = false; state.mode = 'battle'; }
+   else resumeExplore();
   };
+  modalEl.onclick = e => { if (e.target === modalEl) resumeFn(); };
   $('mnClose').onclick = resumeFn;
   $('mnResume').onclick = resumeFn;
-  if ($('mnRetryBattle')) {
-   $('mnRetryBattle').onclick = () => { SFX.click(); startBattle(state.battle.kind); };
-  }
+  if ($('mnRetryBattle')) $('mnRetryBattle').onclick = () => { SFX.click(); startBattle(state.battle.kind); };
+  if ($('mnBag')) $('mnBag').onclick = () => { SFX.click(); openJournal('codex'); };
   $('mnEasy').onclick = () => {
+   SFX.click(); save.easyMode = !save.easyMode; persist();
+   if (state.battle) { state.battle.maxHp = save.easyMode ? 8 : 5; state.battle.hp = Math.min(state.battle.maxHp, state.battle.hp + (save.easyMode ? 3 : 0)); }
+   openMenu();
+  };
+  $('mnTags').onclick = () => { SFX.click(); save.tags = !save.tags; persist(); openMenu(); };
+  $('mnMute').onclick = () => { muted = !muted; if (!muted) ensureAudio(); openMenu(); };
+  $('mnFull').onclick = () => {
    SFX.click();
-   save.easyMode = !save.easyMode;
-   persist();
-   if (state.battle) {
-    state.battle.maxHp = save.easyMode ? 8 : 5;
-    state.battle.hp = Math.min(state.battle.maxHp, state.battle.hp + (save.easyMode ? 3 : 0));
-   }
-   openMenu();
+   if (document.fullscreenElement) document.exitFullscreen?.();
+   else $('stage').requestFullscreen?.();
+   resumeFn();
   };
-  $('mnMute').onclick = () => {
-   muted = !muted;
-   if (!muted) ensureAudio();
-   openMenu();
-  };
-  modalEl.querySelectorAll('[data-sc]').forEach(btn => {
-   btn.onclick = () => { SFX.click(); enterScene(Number(btn.dataset.sc), false); };
-  });
+  modalEl.querySelectorAll('[data-sc]').forEach(btn => { btn.onclick = () => { SFX.click(); enterScene(Number(btn.dataset.sc), false); }; });
   modalEl.querySelectorAll('[data-bt]').forEach(btn => {
    btn.onclick = () => {
-    SFX.click();
-    const k = btn.dataset.bt;
+    SFX.click(); const k = btn.dataset.bt;
     save.sceneIdx = k === 'imps' ? 0 : k === 'armors' ? 1 : 3;
-    persist();
-    startBattle(k);
+    persist(); startBattle(k);
    };
   });
-  $('mnTitle').onclick = () => { SFX.click(); showTitle(); };
-  $('mnReset').onclick = () => {
-   SFX.click();
-   localStorage.removeItem(SAVE_KEY);
-   save = defaultSave();
-   showTitle();
-  };
+  $('mnTitle').onclick = () => { SFX.click(); persist(); showTitle(); };
+  $('mnReset').onclick = () => { SFX.click(); localStorage.removeItem(SAVE_KEY); localStorage.removeItem('afterglow_xmas_v1'); save = defaultSave(); showTitle(); };
  }
 
  function showEnding() {
   state.mode = 'ending';
-  hudEl.hidden = true;
-  labelsEl.hidden = true;
-  battleHudEl.hidden = true;
+  hudEl.hidden = true; labelsEl.hidden = true; battleHudEl.hidden = true;
   modalEl.className = '';
   const heroPortrait = save.gender === 'girl' ? 'assets/portrait_girl.png' : 'assets/portrait_boy.png';
   modalEl.innerHTML = `
@@ -1662,14 +1863,14 @@
       </div>
      `).join('')}
     </div>
-    <div class="menuRow" style="justify-content:flex-end;margin-top:.85em">
-     <button id="endExplore">繼續在碼頭散步</button>
+    <div class="menuRow" style="justify-content:flex-end;margin-top:.72em">
+     <button id="endExplore">繼續在碼頭陪 Bes 散步</button>
      <button id="endMenu">選擇戰鬥重玩</button>
-     <button class="main" id="endTitle">回標題畫面</button>
+     <button class="main" id="endTitle">回首頁</button>
     </div>
    </div>
   `;
-  $('endExplore').onclick = () => { SFX.click(); closeModal(); hudEl.hidden = false; labelsEl.hidden = false; state.mode = 'explore'; refreshHud(); };
+  $('endExplore').onclick = () => { SFX.click(); resumeExplore(); };
   $('endMenu').onclick = () => { SFX.click(); openMenu(); };
   $('endTitle').onclick = () => { SFX.click(); showTitle(); };
  }
@@ -1677,94 +1878,107 @@
  // ---- Pixel-Art Canvas Rendering ----
  const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+ function box(x, y, w, h, col) { ctx.fillStyle = col; ctx.fillRect(round(x), round(y), round(w), round(h)); }
+ function edge(x, y, w, h, col) { box(x - 1, y - 1, w + 2, h + 2, ink); box(x, y, w, h, col); }
+
  function bayerGlow(x, y, r, col = '#ffb848', alpha = 0.2, step = 3) {
   x = round(x); y = round(y); r = round(r);
-  ctx.save();
-  ctx.fillStyle = col;
+  ctx.save(); ctx.fillStyle = col;
   for (let dy = -r; dy <= r; dy += step) {
    for (let dx = -r; dx <= r; dx += step) {
     const d = Math.hypot(dx, dy) / r;
     if (d >= 1) continue;
     const k = (1 - d) * (1 - d);
     const b = (BAYER4[((y + dy) & 3) * 4 + ((x + dx) & 3)] + 0.5) / 16;
-    if (k > b * 0.85) {
-     ctx.globalAlpha = alpha * (k > 0.55 ? 1.15 : 0.72);
-     ctx.fillRect(x + dx, y + dy, step, step);
-    }
+    if (k > b * 0.85) { ctx.globalAlpha = alpha * (k > 0.55 ? 1.15 : 0.72); ctx.fillRect(x + dx, y + dy, step, step); }
    }
   }
   ctx.restore();
  }
 
  function softPool(x, y, rx, ry, col, alpha = 0.16) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry));
-  g.addColorStop(0, col);
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.globalAlpha = alpha;
-  ctx.translate(round(x), round(y));
-  ctx.scale(1, ry / rx);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(0, 0, rx, 0, PI * 2);
-  ctx.fill();
+  g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = alpha; ctx.translate(round(x), round(y)); ctx.scale(1, ry / rx);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, PI * 2); ctx.fill();
   ctx.restore();
  }
 
- function shadow(x, y, rx = 12, ry = 4) {
-  ctx.save();
-  ctx.fillStyle = '#070b1d70';
-  ctx.beginPath();
-  ctx.ellipse(round(x), round(y), rx, ry, 0, 0, PI * 2);
-  ctx.fill();
+ function shadow(x, y, rx = 11, ry = 3.5) {
+  ctx.save(); ctx.fillStyle = '#070b1d70';
+  ctx.beginPath(); ctx.ellipse(round(x), round(y), rx, ry, 0, 0, PI * 2); ctx.fill();
   ctx.restore();
  }
 
  function pixelStar(x, y, k = 2, col = '#ffebba') {
   x = round(x); y = round(y);
-  ctx.fillStyle = col;
-  ctx.fillRect(x - k, y, k * 2 + 1, 1);
-  ctx.fillRect(x, y - k, 1, k * 2 + 1);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x, y, 1, 1);
+  ctx.fillStyle = col; ctx.fillRect(x - k, y, k * 2 + 1, 1); ctx.fillRect(x, y - k, 1, k * 2 + 1);
+  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, 1, 1);
+ }
+
+ // Ported pixel speech expression bubbles from 04_遊戲/art.js!
+ function drawBubble(x, y, kind = 'heart', alpha = 1) {
+  if (alpha <= 0.02) return;
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  const bx = round(x), by = round(y);
+  edge(bx - 8, by - 13, 16, 12, '#fff8e6');
+  box(bx - 7, by - 14, 14, 1, ink); box(bx - 7, by, 14, 1, ink);
+  box(bx - 2, by - 1, 4, 2, '#fff8e6'); box(bx - 3, by, 1, 1, ink); box(bx + 2, by, 1, 1, ink); box(bx - 1, by + 1, 2, 1, ink);
+  if (kind === 'heart') {
+   const col = '#ee4f6c';
+   box(bx - 4, by - 10, 3, 2, col); box(bx + 1, by - 10, 3, 2, col);
+   box(bx - 5, by - 9, 10, 2, col); box(bx - 4, by - 7, 8, 1, col);
+   box(bx - 3, by - 6, 6, 1, col); box(bx - 2, by - 5, 4, 1, col); box(bx - 1, by - 4, 2, 1, col);
+   box(bx - 3, by - 10, 1, 1, '#ff9db0');
+  } else if (kind === 'note') {
+   const col = '#e69828';
+   box(bx - 2, by - 11, 5, 2, col); box(bx - 2, by - 9, 1, 5, col); box(bx + 2, by - 9, 1, 4, col);
+   box(bx - 4, by - 5, 3, 2, col); box(bx, by - 6, 3, 2, col);
+  } else if (kind === 'zzz') {
+   const col = '#5a8ce0';
+   box(bx - 4, by - 10, 4, 1, col); box(bx - 2, by - 9, 1, 1, col); box(bx - 3, by - 8, 1, 1, col); box(bx - 4, by - 7, 4, 1, col);
+   box(bx + 1, by - 11, 3, 1, col); box(bx + 2, by - 10, 1, 1, col); box(bx + 1, by - 9, 3, 1, col);
+  } else if (kind === 'paw') {
+   const col = '#a66a46';
+   box(bx - 2, by - 7, 4, 3, col);
+   box(bx - 4, by - 10, 2, 2, col); box(bx - 1, by - 11, 2, 2, col); box(bx + 2, by - 10, 2, 2, col);
+  } else if (kind === 'think') {
+   const col = '#4e8ad4';
+   box(bx - 4, by - 7, 2, 2, col); box(bx - 1, by - 7, 2, 2, col); box(bx + 2, by - 7, 2, 2, col);
+  } else if (kind === 'idea') {
+   const col = '#e69b24';
+   box(bx - 1, by - 11, 2, 5, col); box(bx - 1, by - 5, 2, 2, col);
+   box(bx - 3, by - 9, 1, 1, '#ffd764'); box(bx + 2, by - 9, 1, 1, '#ffd764');
+  } else {
+   pixelStar(bx, by - 7, 3, '#ebb032');
+  }
+  ctx.restore();
  }
 
  function drawSceneBackground() {
   const sc = currentScene();
   ctx.imageSmoothingEnabled = false;
-
   if (sc.bg.atlas) {
    const im = imgs[sc.bg.atlas];
    if (im && im.naturalWidth) {
     const qw = im.naturalWidth / 2, qh = im.naturalHeight / 2;
     ctx.drawImage(im, sc.bg.qx * qw, sc.bg.qy * qh, qw, qh, 0, 0, W, H);
-   } else {
-    ctx.fillStyle = '#152342';
-    ctx.fillRect(0, 0, W, H);
-   }
+   } else box(0, 0, W, H, '#152342');
   } else if (sc.bg.image) {
    const im = imgs[sc.bg.image];
    if (im && im.naturalWidth) ctx.drawImage(im, 0, 0, W, H);
-   else {
-    ctx.fillStyle = '#16223e';
-    ctx.fillRect(0, 0, W, H);
-   }
+   else box(0, 0, W, H, '#16223e');
   }
 
   const t = state.time;
-  // Scene-specific Christmas pixel atmosphere
   if (sc.id === 'courtyard') {
-   // Warm archway glow + lit pine fairy lights once Lamp 0 is lit
    softPool(565, 195, 76, 68, '#ffbe58', 0.16 + Math.sin(t * 3) * 0.02);
    if (save.lamps[0]) {
-    const lights = [
-     [454, 180], [442, 200], [464, 204], [435, 222], [456, 226], [472, 222],
-     [510, 196], [498, 214], [520, 216]
-    ];
+    const lights = [[454, 180], [442, 200], [464, 204], [435, 222], [456, 226], [472, 222], [510, 196], [498, 214], [520, 216]];
     for (let i = 0; i < lights.length; i++) {
-     const [lx, ly] = lights[i];
-     const pulse = 0.65 + 0.35 * Math.sin(t * 4.2 + i * 1.1);
+     const [lx, ly] = lights[i], pulse = 0.65 + 0.35 * Math.sin(t * 4.2 + i * 1.1);
      softPool(lx, ly, 15, 15, i % 2 ? '#ffe07a' : '#ff9860', 0.22 * pulse);
      pixelStar(lx, ly, i === 0 ? 3 : 2, i % 2 ? '#fff4be' : '#ffd57a');
     }
@@ -1772,51 +1986,34 @@
     softPool(454, 166, 28, 28, '#ffe07a', 0.24);
    }
   } else if (sc.id === 'hall') {
-   // Crackling twin fireplaces
    const p = Math.sin(t * 6.5) * 0.03;
    softPool(42, 225, 62, 48, '#ff9c42', 0.24 + p);
    softPool(598, 225, 62, 48, '#ff9c42', 0.24 - p);
-   // Floating candle sparkles
    for (let i = 0; i < 10; i++) {
-    const cx = 110 + i * 48;
-    const cy = 62 + Math.sin(t * 1.8 + i) * 6 + (i % 2) * 14;
+    const cx = 110 + i * 48, cy = 62 + Math.sin(t * 1.8 + i) * 6 + (i % 2) * 14;
     pixelStar(cx, cy, 1, '#ffeaad');
     softPool(cx, cy, 12, 12, '#ffd06e', 0.13);
    }
-   // Bethlehem starlight ray once Lamp 1 is lit
    if (save.lamps[1]) {
     softPool(320, 126, 95, 95, '#ffe58c', 0.26 + Math.sin(t * 2.5) * 0.04);
     pixelStar(320, 92, 6, '#fff8d4');
     bayerGlow(320, 128, 52, '#ffe07d', 0.2, 3);
    }
   } else if (sc.id === 'kitchen') {
-   // Hearth glow + hanging pixel Christmas stockings!
    const p = Math.sin(t * 5.8) * 0.03;
    softPool(320, 210, 92, 66, '#ff9f46', 0.25 + p);
    drawPixelStockings(296, 108);
-   // Rising soup steam
    for (let i = 0; i < 6; i++) {
-    const sy = 198 - ((t * 14 + i * 9) % 34);
-    const sx = 320 + Math.sin(t * 2 + i) * 7;
-    ctx.fillStyle = 'rgba(255,244,220,0.22)';
-    ctx.fillRect(round(sx), round(sy), 3, 3);
+    const sy = 198 - ((t * 14 + i * 9) % 34), sx = 320 + Math.sin(t * 2 + i) * 7;
+    box(sx, sy, 3, 3, 'rgba(255,244,220,0.22)');
    }
   } else if (sc.id === 'pier') {
-   // Shimmering aurora accents
    const ap = 0.08 + 0.04 * Math.sin(t * 1.4);
    softPool(260, 68, 150, 42, '#6effc8', ap);
    softPool(420, 82, 130, 38, '#7cd8ff', ap);
-
-   // Pier lamps (either battle interactive lamps or final lit state)
    const battleLamps = state.battle && state.battle.kind === 'warden' ? state.battle.lamps : null;
-   const lampList = battleLamps || [
-    { x: 170, y: 248, lit: save.lamps[3] },
-    { x: 470, y: 248, lit: save.lamps[3] }
-   ];
-   for (const lp of lampList) {
-    drawPierLamp(lp.x, lp.y, lp.lit, 1, !!battleLamps);
-   }
-   // Main pier beacon at right
+   const lampList = battleLamps || [{ x: 170, y: 248, lit: save.lamps[3] }, { x: 470, y: 248, lit: save.lamps[3] }];
+   for (const lp of lampList) drawPierLamp(lp.x, lp.y, lp.lit, 1, !!battleLamps);
    drawPierLamp(522, 244, save.lamps[3], 1.25, false);
   }
  }
@@ -1824,47 +2021,27 @@
  function drawPixelStockings(x, y) {
   const colors = ['#c93b42', '#2f7a57', '#d49a3a'];
   for (let i = 0; i < 3; i++) {
-   const sx = x + i * 16;
-   const sway = Math.round(Math.sin(state.time * 1.8 + i) * 0.6);
-   ctx.fillStyle = '#fff5dc';
-   ctx.fillRect(sx, y, 8, 3);
-   ctx.fillStyle = colors[i];
-   ctx.fillRect(sx + 1, y + 3, 6, 9);
-   ctx.fillRect(sx + 1 + sway, y + 10, 9, 4);
+   const sx = x + i * 16, sway = Math.round(Math.sin(state.time * 1.8 + i) * 0.6);
+   box(sx, y, 8, 3, '#fff5dc');
+   box(sx + 1, y + 3, 6, 9, colors[i]);
+   box(sx + 1 + sway, y + 10, 9, 4, colors[i]);
    if (save.lamps[2] && i === 1) {
-    // Glowing golden orange/card peeking out
-    ctx.fillStyle = '#ffcb52';
-    ctx.fillRect(sx + 2, y - 3, 4, 3);
+    box(sx + 2, y - 3, 4, 3, '#ffcb52');
     pixelStar(sx + 4, y - 5, 1, '#fff3b5');
    }
   }
  }
 
  function drawPierLamp(x, y, lit, sc = 1, interactive = false) {
-  ctx.save();
-  ctx.translate(round(x), round(y));
-  ctx.scale(sc, sc);
-  // Post
-  ctx.fillStyle = '#1b243b';
-  ctx.fillRect(-3, -44, 6, 44);
-  ctx.fillStyle = '#53627f';
-  ctx.fillRect(-2, -43, 2, 42);
-  ctx.fillStyle = '#d4a65a';
-  ctx.fillRect(-6, -46, 12, 3);
-  ctx.fillRect(-5, -34, 10, 2);
-  // Lantern glass
-  ctx.fillStyle = lit ? '#ffea9c' : '#5e88b5';
-  ctx.fillRect(-4, -43, 8, 9);
-  if (lit) {
-   ctx.fillStyle = '#fffdf0';
-   ctx.fillRect(-2, -41, 4, 5);
-  } else if (interactive && state.battle && state.battle.bossBarrier) {
+  ctx.save(); ctx.translate(round(x), round(y)); ctx.scale(sc, sc);
+  box(-3, -44, 6, 44, '#1b243b'); box(-2, -43, 2, 42, '#53627f');
+  box(-6, -46, 12, 3, '#d4a65a'); box(-5, -34, 10, 2, '#d4a65a');
+  box(-4, -43, 8, 9, lit ? '#ffea9c' : '#5e88b5');
+  if (lit) box(-2, -41, 4, 5, '#fffdf0');
+  else if (interactive && state.battle && state.battle.bossBarrier) {
    const pulse = 0.55 + 0.45 * Math.sin(state.time * 7);
-   ctx.strokeStyle = `rgba(255,226,120,${pulse})`;
-   ctx.lineWidth = 2;
-   ctx.beginPath();
-   ctx.arc(0, -39, 15 + pulse * 4, 0, PI * 2);
-   ctx.stroke();
+   ctx.strokeStyle = `rgba(255,226,120,${pulse})`; ctx.lineWidth = 2;
+   ctx.beginPath(); ctx.arc(0, -39, 15 + pulse * 4, 0, PI * 2); ctx.stroke();
   }
   ctx.restore();
   if (lit) {
@@ -1874,138 +2051,143 @@
   }
  }
 
- function drawPlayerSprite(x, y, face, walk, castT, alpha = 1) {
-  const isGirl = save.gender === 'girl';
-  const prefix = isGirl ? 'sp_girl_' : 'sp_boy_';
-  const walkImg = imgs[prefix + 'e'];
-  const idleImg = imgs[prefix + 'idle'];
-  const castImg = imgs[prefix + 'cast'];
+ function drawBench(x, y, hover = false) {
+  const im = imgs.prop_bench;
+  shadow(x, y + 2, 28, 5);
+  if (hover) softPool(x, y - 14, 38, 22, '#60ccff', 0.3);
+  if (im && im.naturalWidth) {
+   ctx.save(); ctx.imageSmoothingEnabled = false;
+   ctx.drawImage(im, round(x - im.naturalWidth / 2), round(y - im.naturalHeight + 4));
+   ctx.restore();
+  }
+ }
+
+ function drawPlayerSprite(x, y, face, dir, walk, castT, pose = null, alpha = 1) {
+  const prefix = save.gender === 'girl' ? 'sp_girl_' : 'sp_boy_';
+  const [dirKey, flip] = mapDir8(dir, face, false);
+  const isCast = castT > 0 || pose === 'cast';
+  const isSit = pose === 'sit';
+  const isFloor = pose === 'floor';
+  const isPet = pose === 'pet';
+
+  let sheetKey = isCast ? (prefix + 'cast') : isFloor ? (prefix + 'floor') : isSit ? (prefix + 'sit') : (walk > 0 ? (prefix + dirKey) : (imgs[prefix + 'idle_' + dirKey]?.naturalWidth ? (prefix + 'idle_' + dirKey) : (prefix + 'idle')));
+  const sheet = imgs[sheetKey] || imgs[prefix + 'idle'];
+  const drawFlip = (isCast || isSit || isFloor) ? (face < 0 ? -1 : 1) : flip;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
-  if (alpha >= 0.9) shadow(x, y + 1, 11, 3.5);
+  if (alpha >= 0.9 && !isSit) shadow(x, y + 1, isFloor ? 13 : 10, 3.5);
   ctx.translate(round(x), round(y));
-  const flip = face < 0 ? -1 : 1;
-  ctx.scale(flip * 0.95, 0.95);
+  ctx.scale(drawFlip * 0.94, 0.94);
 
-  if (castT > 0 && castImg && castImg.naturalWidth) {
-   ctx.drawImage(castImg, -32, -59, 64, 64);
-   softPool(16, -34, 14, 14, '#9cf3ff', 0.32);
-  } else if (walk > 0 && walkImg && walkImg.naturalWidth) {
-   const frames = Math.max(1, Math.round(walkImg.naturalWidth / 64));
-   const fi = Math.floor(walk * 1.4) % frames;
-   ctx.drawImage(walkImg, fi * 64, 0, 64, 64, -32, -59, 64, 64);
-  } else if (idleImg && idleImg.naturalWidth) {
-   const breath = Math.sin(state.time * 2.6) > 0.35 ? -1 : 0;
-   ctx.drawImage(idleImg, -32, -59 + breath, 64, 64);
+  const isBack = (dir === 'N' || dir === 'NE' || dir === 'NW');
+  const drawHeld = () => {
+   const sp = imgs.sp_bes_hold;
+   if (!sp || !sp.naturalWidth) return;
+   ctx.save();
+   ctx.translate(isBack ? 2 : 5, isFloor ? -14 : isSit ? -15 : -18);
+   ctx.scale(0.68, 0.68);
+   ctx.drawImage(sp, 0, 0, 64, 64, -32, -46, 64, 64);
+   ctx.restore();
+  };
+
+  if (save.hold && !state.battle && isBack) drawHeld();
+
+  if (sheet && sheet.naturalWidth) {
+   const isStrip = sheet.naturalWidth > 64;
+   const frames = isStrip ? Math.max(1, Math.round(sheet.naturalWidth / 64)) : 1;
+   const fi = (isStrip && walk > 0) ? (Math.floor(walk * 1.45) % frames) : 0;
+   const breath = (!walk && !isCast && !isPet && Math.sin(state.time * 2.5) > 0.35) ? -1 : 0;
+   ctx.drawImage(sheet, fi * 64, 0, 64, 64, -32, (isPet ? -57 : -59) + breath, 64, 64);
+   if (isCast) {
+    softPool(15, -34, 14, 14, '#9beeff', 0.34);
+    pixelStar(15, -35, 2, '#fff7c6');
+   }
   }
+
+  if (save.hold && !state.battle && !isBack) drawHeld();
   ctx.restore();
  }
 
- function drawBes(x, y, face, walk) {
-  const spWalk = imgs.sp_hd_bes_walk;
-  const spIdle = imgs.sp_bes_idle;
+ function drawBesSprite(x, y, face, dir, walk, asleep = false, hover = false) {
+  const [dirKey, flip] = mapDir8(dir, face, false);
+  const sp = asleep ? imgs.sp_bes_hold : (walk > 0 ? (imgs['sp_bes_' + dirKey] || imgs.sp_bes_e) : (imgs['sp_bes_idle_' + dirKey] || imgs.sp_bes_idle));
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  shadow(x, y + 1, 10, 3);
+  if (!asleep) shadow(x, y + 1, 9, 3);
+  if (hover) softPool(x, y - 14, 24, 18, '#66d0ff', 0.34);
   ctx.translate(round(x), round(y));
-  ctx.scale(face < 0 ? -1 : 1, 1);
-  if (walk > 0 && spWalk && spWalk.naturalWidth) {
-   const fw = spWalk.naturalWidth / 4, fh = spWalk.naturalHeight;
-   const fi = Math.floor(walk * 2) % 4;
-   ctx.drawImage(spWalk, fi * fw, 0, fw, fh, -22, -38, 44, 44);
-  } else if (spIdle && spIdle.naturalWidth) {
-   const breath = Math.sin(state.time * 2.4 + 1) > 0.3 ? -1 : 0;
-   ctx.drawImage(spIdle, -24, -44 + breath, 48, 48);
+  ctx.scale((asleep ? (face < 0 ? -1 : 1) : flip) * 0.84, 0.84);
+  if (sp && sp.naturalWidth) {
+   const isStrip = sp.naturalWidth > 64;
+   const frames = isStrip ? Math.max(1, Math.round(sp.naturalWidth / 64)) : 1;
+   const fi = (isStrip && walk > 0) ? (Math.floor(walk * 1.5) % frames) : 0;
+   const breath = (!walk && !asleep && Math.sin(state.time * 2.6 + 1.2) > 0.32) ? -1 : 0;
+   ctx.drawImage(sp, fi * 64, 0, 64, 64, -32, -55 + breath, 64, 64);
   }
   ctx.restore();
-
-  if (state.bes.heartT > 0) {
-   const lift = (1.6 - state.bes.heartT) * 14;
-   pixelStar(x, y - 34 - lift, 2, '#ffd4e5');
-   ctx.fillStyle = '#ff98b6';
-   ctx.font = 'bold 11px system-ui';
-   ctx.textAlign = 'center';
-   ctx.fillText('♥', round(x), round(y - 36 - lift));
-  }
  }
 
- function drawNpc(npc) {
+ function drawNpc(npc, hover = false) {
+  const v = state.benchVisit && state.benchVisit.id === npc.id ? state.benchVisit : null;
+  const x = v ? v.x : npc.x, y = v ? v.y : npc.y;
+  const face = v ? v.face : npc.face;
+  const walk = v ? v.walk : 0;
+  const hdWalk = walk > 0 ? imgs['sp_hd_' + npc.id + '_walk'] : null;
   const im = imgs['npc_' + npc.id];
-  const breath = Math.sin(state.time * 2.3 + npc.x * 0.05) > 0.3 ? -1 : 0;
+  const breath = (!walk && Math.sin(state.time * 2.3 + x * 0.05) > 0.3) ? -1 : 0;
+
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  shadow(npc.x, npc.y + 1, 11, 3.5);
-  ctx.translate(round(npc.x), round(npc.y));
-  // npc_lia naturally faces left, others face right/front
+  shadow(x, y + 1, 11, 3.5);
+  if (hover) softPool(x, y - 24, 26, 30, '#66d0ff', 0.32);
+  ctx.translate(round(x), round(y));
   const nat = npc.id === 'lia' ? -1 : 1;
-  ctx.scale((npc.face * nat) * 0.96, 0.96);
-  if (im && im.naturalWidth) {
+  ctx.scale((face * nat) * 0.96, 0.96);
+  if (hdWalk && hdWalk.naturalWidth) {
+   const fw = hdWalk.naturalWidth / 4, fh = hdWalk.naturalHeight;
+   const fi = Math.floor(walk * 2) % 4;
+   ctx.drawImage(hdWalk, fi * fw, 0, fw, fh, -32, -60, 64, 64);
+  } else if (im && im.naturalWidth) {
    ctx.drawImage(im, -32, -59 + breath, 64, 64);
   }
   ctx.restore();
  }
 
  function drawEnemy(e) {
-  let key = 'sp_imp_run';
-  let nat = 1;
-  let drawSize = 54;
-
-  if (e.type === 'imp') {
-   key = 'sp_imp_run'; nat = 1; drawSize = 48;
-  } else if (e.type === 'shield') {
-   key = e.dashT > 0 ? 'sp_armor_shield_dash' : 'sp_armor_shield_walk';
-   nat = 1; drawSize = 68;
-  } else if (e.type === 'lance') {
-   key = (e.dashT > 0 || e.windup > 0) ? 'sp_armor_lance_attack' : 'sp_armor_lance_walk';
-   nat = -1; drawSize = 70;
-  } else if (e.type === 'bird') {
-   key = 'sp_clock_bird'; nat = 1; drawSize = 46;
-  } else if (e.type === 'warden') {
-   key = (e.atkCd < 0.65 || e.windup > 0) ? 'sp_armor_warden_attack' : 'sp_armor_warden_walk';
-   nat = -1; drawSize = 86;
-  }
+  let key = 'sp_imp_run', nat = 1, drawSize = 54;
+  if (e.type === 'imp') { key = 'sp_imp_run'; nat = 1; drawSize = 48; }
+  else if (e.type === 'shield') { key = e.dashT > 0 ? 'sp_armor_shield_dash' : 'sp_armor_shield_walk'; nat = 1; drawSize = 68; }
+  else if (e.type === 'lance') { key = (e.dashT > 0 || e.windup > 0) ? 'sp_armor_lance_attack' : 'sp_armor_lance_walk'; nat = -1; drawSize = 70; }
+  else if (e.type === 'bird') { key = 'sp_clock_bird'; nat = 1; drawSize = 46; }
+  else if (e.type === 'warden') { key = (e.atkCd < 0.65 || e.windup > 0) ? 'sp_armor_warden_attack' : 'sp_armor_warden_walk'; nat = -1; drawSize = 86; }
 
   const im = imgs[key];
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   shadow(e.x, e.y + 2, e.r * 0.72, 4.5);
-
-  // Frost Shield Aura
   if (e.shield) {
    const pulse = 0.6 + 0.35 * Math.sin(state.time * 6);
    softPool(e.x, e.y - drawSize * 0.42, e.r + 14, e.r + 12, '#7ce8ff', 0.34 * pulse);
-   ctx.strokeStyle = `rgba(148,238,255,${0.75 * pulse})`;
-   ctx.lineWidth = 2;
-   ctx.beginPath();
-   ctx.arc(round(e.x), round(e.y - drawSize * 0.42), e.r + 6, 0, PI * 2);
-   ctx.stroke();
+   ctx.strokeStyle = `rgba(148,238,255,${0.75 * pulse})`; ctx.lineWidth = 2;
+   ctx.beginPath(); ctx.arc(round(e.x), round(e.y - drawSize * 0.42), e.r + 6, 0, PI * 2); ctx.stroke();
   }
-
   ctx.translate(round(e.x), round(e.y));
   if (e.stun > 0) ctx.translate(Math.sin(state.time * 28) * 1.5, 0);
-  const flip = (e.face < 0 ? -1 : 1) * nat;
-  ctx.scale(flip, 1);
+  ctx.scale((e.face < 0 ? -1 : 1) * nat, 1);
   if (e.hitFlash > 0) ctx.filter = 'brightness(2.2)';
-
   if (im && im.naturalWidth) {
    const fw = im.naturalWidth / 4, fh = im.naturalHeight;
-   const fi = Math.floor(e.walk) % 4;
-   ctx.drawImage(im, fi * fw, 0, fw, fh, -drawSize / 2, -drawSize + 6, drawSize, drawSize);
+   ctx.drawImage(im, (Math.floor(e.walk) % 4) * fw, 0, fw, fh, -drawSize / 2, -drawSize + 6, drawSize, drawSize);
   }
   ctx.restore();
 
-  // Enemy HP bar (for non-boss enemies)
   if (!e.boss) {
    const bw = 32, bx = round(e.x - bw / 2), by = round(e.y - drawSize + 2);
-   ctx.fillStyle = '#091124cc';
-   ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-   ctx.fillStyle = e.shield ? '#7ee4ff' : '#ff8c7a';
-   ctx.fillRect(bx, by, round(bw * (e.hp / e.maxHp)), 3);
+   box(bx - 1, by - 1, bw + 2, 5, '#091124cc');
+   box(bx, by, round(bw * (e.hp / e.maxHp)), 3, e.shield ? '#7ee4ff' : '#ff8c7a');
   }
-
-  // Stun stars
   if (e.stun > 0) {
    for (let i = 0; i < 3; i++) {
     const a = state.time * 5 + i * 2.1;
@@ -2017,145 +2199,132 @@
  function drawBattleEntities() {
   const b = state.battle;
   if (!b) return;
-
-  // Hazards (telegraphs rendered on ground first!)
   for (const hz of b.hazards) {
    const p = clamp(hz.t / hz.dur, 0, 1);
    if (hz.kind === 'snowball') {
-    // Red telegraph circle
     ctx.save();
     ctx.fillStyle = `rgba(255,86,108,${0.14 + p * 0.24})`;
-    ctx.strokeStyle = `rgba(255,134,148,${0.65 + p * 0.35})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(round(hz.x), round(hz.y), hz.r, hz.r * 0.44, 0, 0, PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // Shrinking inner ring
-    ctx.beginPath();
-    ctx.ellipse(round(hz.x), round(hz.y), hz.r * p, hz.r * 0.44 * p, 0, 0, PI * 2);
-    ctx.strokeStyle = '#ffd6dc';
-    ctx.stroke();
+    ctx.strokeStyle = `rgba(255,134,148,${0.65 + p * 0.35})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(round(hz.x), round(hz.y), hz.r, hz.r * 0.44, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(round(hz.x), round(hz.y), hz.r * p, hz.r * 0.44 * p, 0, 0, PI * 2); ctx.strokeStyle = '#ffd6dc'; ctx.stroke();
     ctx.restore();
-
-    // Arcing snowball in flight
     if (p < 1) {
-     const bx = hz.sx + (hz.x - hz.sx) * p;
-     const by = hz.sy + (hz.y - hz.sy) * p - Math.sin(p * PI) * 58;
-     ctx.fillStyle = '#e8f8ff';
-     ctx.fillRect(round(bx - 4), round(by - 4), 8, 8);
-     ctx.fillStyle = '#ffffff';
-     ctx.fillRect(round(bx - 2), round(by - 2), 4, 4);
+     const bx = hz.sx + (hz.x - hz.sx) * p, by = hz.sy + (hz.y - hz.sy) * p - Math.sin(p * PI) * 58;
+     box(bx - 4, by - 4, 8, 8, '#e8f8ff'); box(bx - 2, by - 2, 4, 4, '#fff');
     }
    } else if (hz.kind === 'line') {
-    ctx.save();
-    ctx.strokeStyle = `rgba(255,96,118,${0.32 + p * 0.55})`;
-    ctx.lineWidth = 16;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(hz.x1, hz.y1);
-    ctx.lineTo(hz.x2, hz.y2);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffdce2';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
+    ctx.save(); ctx.strokeStyle = `rgba(255,96,118,${0.32 + p * 0.55})`; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(hz.x1, hz.y1); ctx.lineTo(hz.x2, hz.y2); ctx.stroke();
+    ctx.strokeStyle = '#ffdce2'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
    } else if (hz.kind === 'ring') {
     const curR = 24 + (hz.maxR - 24) * p;
-    ctx.save();
-    ctx.strokeStyle = `rgba(130,228,255,${0.95 - p * 0.45})`;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(round(hz.x), round(hz.y), curR, curR * 0.45, 0, 0, PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    ctx.save(); ctx.strokeStyle = `rgba(130,228,255,${0.95 - p * 0.45})`; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(round(hz.x), round(hz.y), curR, curR * 0.45, 0, 0, PI * 2); ctx.stroke(); ctx.restore();
    }
   }
 
-  // Blink Afterimages
   for (const af of b.afterimages) {
-   const a = Math.max(0, 0.48 * (1 - af.t / af.dur));
-   drawPlayerSprite(af.x, af.y, af.face, 0, 0, a);
+   drawPlayerSprite(af.x, af.y, af.face, af.dir, 0, 0, null, Math.max(0, 0.48 * (1 - af.t / af.dur)));
   }
 
-  // Depth-sorted Bes + Player + Enemies
   const sc = currentScene();
   const drawables = [
-   { y: sc.besSpot.y, fn: () => drawBes(sc.besSpot.x, sc.besSpot.y, 1, 0) },
-   {
-    y: b.y,
-    fn: () => {
-     const flicker = b.inv > 0 && Math.floor(b.t * 16) % 2 === 0 ? 0.45 : 1;
-     drawPlayerSprite(b.x, b.y, b.face, b.walk, b.castT, flicker);
-    }
-   }
+   { y: sc.besSpot.y, fn: () => drawBesSprite(sc.besSpot.x, sc.besSpot.y, 1, 'SE', 0, false, false) },
+   { y: b.y, fn: () => drawPlayerSprite(b.x, b.y, b.face, b.dir, b.walk, b.castT, null, b.inv > 0 && Math.floor(b.t * 16) % 2 === 0 ? 0.45 : 1) }
   ];
-  for (const e of b.enemies) {
-   if (e.hp > 0) drawables.push({ y: e.y, fn: () => drawEnemy(e) });
-  }
+  for (const e of b.enemies) if (e.hp > 0) drawables.push({ y: e.y, fn: () => drawEnemy(e) });
   drawables.sort((a, c) => a.y - c.y);
   for (const d of drawables) d.fn();
 
-  // Star-Leaf Shots (星葉微擊)
   for (const s of b.shots) {
-   ctx.save();
-   ctx.translate(round(s.x), round(s.y));
-   ctx.rotate(s.rot);
-   ctx.fillStyle = '#5ee8a0';
-   ctx.fillRect(-5, -2, 10, 4);
-   ctx.fillStyle = '#ffe994';
-   ctx.fillRect(-2, -5, 4, 10);
-   ctx.fillStyle = '#ffffff';
-   ctx.fillRect(-1, -1, 2, 2);
+   ctx.save(); ctx.translate(round(s.x), round(s.y)); ctx.rotate(s.rot);
+   box(-5, -2, 10, 4, '#5ee8a0'); box(-2, -5, 4, 10, '#ffe994'); box(-1, -1, 2, 2, '#fff');
    ctx.restore();
    softPool(s.x, s.y, 13, 13, '#8dffbf', 0.25);
   }
-
-  // Golden Light Beams (引光術)
   for (const bm of b.beams) {
    const a = Math.max(0, 1 - bm.t / bm.dur);
-   ctx.save();
-   ctx.globalCompositeOperation = 'lighter';
-   ctx.strokeStyle = `rgba(255,226,120,${a * 0.85})`;
-   ctx.lineWidth = 10 * a + 2;
-   ctx.lineCap = 'round';
-   ctx.beginPath();
-   ctx.moveTo(bm.x1, bm.y1);
-   ctx.lineTo(bm.x2, bm.y2);
-   ctx.stroke();
-   ctx.strokeStyle = `rgba(255,252,226,${a})`;
-   ctx.lineWidth = 3;
-   ctx.stroke();
-   ctx.restore();
+   ctx.save(); ctx.globalCompositeOperation = 'lighter';
+   ctx.strokeStyle = `rgba(255,226,120,${a * 0.85})`; ctx.lineWidth = 10 * a + 2; ctx.lineCap = 'round';
+   ctx.beginPath(); ctx.moveTo(bm.x1, bm.y1); ctx.lineTo(bm.x2, bm.y2); ctx.stroke();
+   ctx.strokeStyle = `rgba(255,252,226,${a})`; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
    softPool(bm.x2, bm.y2, 34 * a + 8, 34 * a + 8, '#ffe68c', 0.4 * a);
   }
-
-  // Floating combat numbers
   for (const pop of b.pops) {
    const p = pop.t / pop.dur;
-   ctx.save();
-   ctx.globalAlpha = Math.max(0, 1 - p);
-   ctx.font = 'bold 12px "Noto Sans TC",system-ui,sans-serif';
-   ctx.textAlign = 'center';
-   ctx.fillStyle = '#070c1c';
-   ctx.fillText(pop.text, round(pop.x) + 1, round(pop.y - p * 22) + 1);
-   ctx.fillStyle = pop.col;
-   ctx.fillText(pop.text, round(pop.x), round(pop.y - p * 22));
+   ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p);
+   ctx.font = 'bold 12px "Noto Sans TC",system-ui,sans-serif'; ctx.textAlign = 'center';
+   ctx.fillStyle = '#070c1c'; ctx.fillText(pop.text, round(pop.x) + 1, round(pop.y - p * 22) + 1);
+   ctx.fillStyle = pop.col; ctx.fillText(pop.text, round(pop.x), round(pop.y - p * 22));
    ctx.restore();
   }
  }
 
  function drawExploreEntities() {
   const sc = currentScene();
-  const drawables = [
-   { y: state.bes.y, fn: () => drawBes(state.bes.x, state.bes.y, state.bes.face, state.bes.walk) },
-   { y: state.player.y, fn: () => drawPlayerSprite(state.player.x, state.player.y, state.player.face, state.player.walk, state.player.castT) }
-  ];
-  for (const npc of sc.npcs) {
-   drawables.push({ y: npc.y, fn: () => drawNpc(npc) });
+  const guideActive = state.guideUntil > state.time;
+  const [goalId] = currentGoal();
+
+  // Starlight sense (M) twilight tint + blue/gold interaction rings!
+  if (guideActive) {
+   box(0, 0, W, H, 'rgba(9,16,34,0.34)');
+   for (const hs of visibleHotspots()) {
+    const isTarget = hs.id === goalId;
+    const pulse = 0.65 + 0.35 * Math.sin(state.time * 6);
+    softPool(hs.x, hs.y - 20, isTarget ? 34 : 26, isTarget ? 28 : 22, isTarget ? '#ffd974' : '#64d2ff', 0.32 * pulse);
+    if (isTarget) pixelStar(hs.x, hs.y - 38, 3, '#fff0ad');
+   }
   }
+
+  const drawables = [];
+  if (sc.bench) {
+   drawables.push({ y: sc.bench.y, fn: () => drawBench(sc.bench.x, sc.bench.y, state.hoveredId === 'bench') });
+  }
+  for (const npc of sc.npcs) {
+   const hsMatch = visibleHotspots().find(h => h.id === npc.id || (h.kind === 'npc' && dist(h.x, h.y, npc.x, npc.y) < 36));
+   const isHov = hsMatch && state.hoveredId === hsMatch.id;
+   const ny = (state.benchVisit && state.benchVisit.id === npc.id) ? state.benchVisit.y : npc.y;
+   drawables.push({ y: ny, fn: () => drawNpc(npc, isHov) });
+  }
+
+  const p = state.player;
+  const pPose = state.sitting ? 'sit' : state.floorSit ? 'floor' : (state.castUntil > state.time ? 'cast' : (state.besAct?.type === 'pet' ? 'pet' : null));
+  drawables.push({ y: p.y + (state.sitting ? 1 : 0), fn: () => drawPlayerSprite(p.x, p.y, p.face, p.dir, p.walk, 0, pPose) });
+
+  if (!save.hold) {
+   const asleep = !!state.sitting || (state.floorSit && state.floorSit.besState === 'rest');
+   drawables.push({
+    y: state.cat.y + (state.sitting ? 1.5 : 0),
+    fn: () => drawBesSprite(state.cat.x, state.cat.y, state.cat.face, state.cat.dir, state.cat.walk, asleep, state.hoveredId === 'bes')
+   });
+  }
+
   drawables.sort((a, c) => a.y - c.y);
   for (const d of drawables) d.fn();
+
+  // Floating Starlight Guiding Wisp
+  if (state.wisp) {
+   const w = state.wisp;
+   const t = clamp(w.t / w.dur, 0, 1);
+   const ease = t * t * (3 - 2 * t);
+   const wx = w.sx + (w.tx - w.sx) * ease;
+   const wy = w.sy + (w.ty - w.sy) * ease - Math.sin(t * PI) * 44;
+   softPool(wx, wy, 22, 22, '#ffe48a', 0.48 * (1 - t * 0.4));
+   pixelStar(wx, wy, 3, '#fff9d6');
+  }
+
+  // Pixel Expression Bubbles
+  for (const b of state.bubbles) {
+   const pr = b.t / b.dur;
+   const a = pr < 0.18 ? (pr / 0.18) : pr > 0.72 ? (1 - (pr - 0.72) / 0.28) : 1;
+   let ax = p.x, ay = p.y - 62;
+   if (b.target === 'bes') { ax = state.cat.x; ay = state.cat.y - 38; }
+   else if (b.target !== 'player') {
+    const v = state.benchVisit && state.benchVisit.id === b.target ? state.benchVisit : sc.npcs.find(n => n.id === b.target);
+    if (v) { ax = v.x; ay = v.y - 62; }
+   }
+   drawBubble(ax + b.ox, ay - round(pr * 8) + b.oy, b.kind, a);
+  }
  }
 
  function drawSnowAndParticles(dt) {
@@ -2173,47 +2342,53 @@
    }
    ctx.globalAlpha = 1;
   }
-
   for (let i = state.particles.length - 1; i >= 0; i--) {
    const pt = state.particles[i];
-   pt.t += dt;
-   pt.x += pt.vx * dt;
-   pt.y += pt.vy * dt;
-   pt.vy += 45 * dt;
-   const a = Math.max(0, 1 - pt.t / pt.dur);
-   ctx.globalAlpha = a;
-   ctx.fillStyle = pt.col;
-   ctx.fillRect(round(pt.x), round(pt.y), pt.r, pt.r);
+   pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 45 * dt;
+   ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.dur);
+   ctx.fillStyle = pt.col; ctx.fillRect(round(pt.x), round(pt.y), pt.r, pt.r);
    if (pt.t >= pt.dur) state.particles.splice(i, 1);
   }
   ctx.globalAlpha = 1;
  }
 
- // ---- Explore Update ----
+ // ---- Explore Update (8-dir walk, Bes follower, Floor-Sit AI, Bench Visitor, Near E prompt) ----
  function updateExplore(dt) {
   const sc = currentScene();
   const p = state.player;
-  const spd = 132;
+  const spd = 128;
+
+  // Slow MP regen
+  if (save.mpCur < save.mp) {
+   const prev = Math.floor(save.mpCur);
+   save.mpCur = Math.min(save.mp, save.mpCur + dt * 0.4);
+   if (Math.floor(save.mpCur) !== prev) renderHud();
+  }
+
   const kx = (state.keys.ArrowRight || state.keys.KeyD ? 1 : 0) - (state.keys.ArrowLeft || state.keys.KeyA ? 1 : 0);
   const ky = (state.keys.ArrowDown || state.keys.KeyS ? 1 : 0) - (state.keys.ArrowUp || state.keys.KeyW ? 1 : 0);
 
   if (kx || ky) {
+   standUp();
    state.pendingAction = null;
    const l = Math.hypot(kx, ky);
-   p.x = clamp(p.x + (kx / l) * spd * dt, sc.walkBounds.minX, sc.walkBounds.maxX);
-   p.y = clamp(p.y + (ky / l) * (spd * 0.72) * dt, sc.walkBounds.minY, sc.walkBounds.maxY);
-   p.tx = p.x;
-   p.ty = p.y;
+   const vx = (kx / l) * spd * dt, vy = (ky / l) * (spd * 0.74) * dt;
+   p.x = clamp(p.x + vx, sc.walkBounds.minX, sc.walkBounds.maxX);
+   p.y = clamp(p.y + vy, sc.walkBounds.minY, sc.walkBounds.maxY);
+   p.tx = p.x; p.ty = p.y;
    if (kx) p.face = kx > 0 ? 1 : -1;
+   p.dir = dir8(kx, ky, p.dir);
    p.walk += dt * 6.5;
+  } else if (state.sitting || state.floorSit) {
+   p.walk = 0;
   } else {
-   const dx = p.tx - p.x, dy = p.ty - p.y;
-   const d = Math.hypot(dx, dy);
+   const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
    if (d > 4) {
     const step = Math.min(d, spd * dt);
     p.x = clamp(p.x + (dx / d) * step, sc.walkBounds.minX, sc.walkBounds.maxX);
     p.y = clamp(p.y + (dy / d) * step, sc.walkBounds.minY, sc.walkBounds.maxY);
     if (Math.abs(dx) > 2) p.face = dx > 0 ? 1 : -1;
+    p.dir = dir8(dx, dy, p.dir);
     p.walk += dt * 6.5;
    } else {
     p.walk = 0;
@@ -2221,68 +2396,211 @@
      const hs = state.pendingAction;
      state.pendingAction = null;
      p.face = hs.x >= p.x ? 1 : -1;
+     p.dir = dir8(hs.x - p.x, hs.y - p.y, p.dir);
      runHotspot(hs);
+     return;
     }
    }
   }
 
-  // Bes stays comfortably on dry/warm spots (never scouts ahead!)
-  state.bes.face = p.x >= state.bes.x ? 1 : -1;
-  state.bes.heartT = Math.max(0, state.bes.heartT - dt);
+  // Bes companion movement & Floor-Sit autonomous AI!
+  if (!save.hold && !state.sitting) {
+   if (state.floorSit) {
+    const fs = state.floorSit;
+    fs.besTimer -= dt;
+    fs.bubbleTimer -= dt;
+    if (fs.besState === 'walk' && fs.besTarget) {
+     const dx = fs.besTarget.x - state.cat.x, dy = fs.besTarget.y - state.cat.y, d = Math.hypot(dx, dy);
+     if (d < 3) {
+      state.cat.walk = 0; fs.besTarget = null;
+      fs.besState = Math.random() < 0.58 ? 'rest' : 'idle';
+      fs.besTimer = 2.2 + Math.random() * 2.4;
+      if (fs.besState === 'rest') addBubble('bes', 'zzz', 2.0);
+     } else {
+      const step = Math.min(d, 42 * dt);
+      state.cat.x += (dx / d) * step; state.cat.y += (dy / d) * step;
+      state.cat.face = dx >= 0 ? 1 : -1; state.cat.dir = dir8(dx, dy, state.cat.dir);
+      state.cat.walk += dt * 5;
+     }
+    } else if (fs.besTimer <= 0) {
+     state.cat.walk = 0;
+     if (Math.random() < 0.52) {
+      const ang = Math.random() * PI * 2, rad = 18 + Math.random() * 22;
+      fs.besTarget = {
+       x: clamp(fs.x + Math.cos(ang) * rad, sc.walkBounds.minX, sc.walkBounds.maxX),
+       y: clamp(fs.y + Math.sin(ang) * rad * 0.65, sc.walkBounds.minY, sc.walkBounds.maxY)
+      };
+      fs.besState = 'walk'; fs.besTimer = 3.6;
+      addBubble('bes', 'paw', 1.3);
+     } else {
+      fs.besState = Math.random() < 0.65 ? 'rest' : 'idle';
+      fs.besTimer = 2.2 + Math.random() * 2.5;
+     }
+    }
+    if (fs.bubbleTimer <= 0) {
+     fs.bubbleTimer = 2.1 + Math.random() * 1.6;
+     const pool = fs.besState === 'rest' ? ['zzz', 'heart', 'note'] : ['heart', 'note', 'paw', 'star'];
+     addBubble(Math.random() < 0.72 ? 'bes' : 'player', pool[Math.floor(Math.random() * pool.length)], 1.8);
+    }
+   } else {
+    // Follow player faithfully at gentle distance
+    const dx = p.x - state.cat.x, dy = p.y - state.cat.y, d = Math.hypot(dx, dy);
+    if (d > 34) {
+     const step = Math.min(d - 28, 108 * dt);
+     state.cat.x = clamp(state.cat.x + (dx / d) * step, sc.walkBounds.minX, sc.walkBounds.maxX);
+     state.cat.y = clamp(state.cat.y + (dy / d) * step, sc.walkBounds.minY, sc.walkBounds.maxY);
+     state.cat.face = dx >= 0 ? 1 : -1;
+     state.cat.dir = dir8(dx, dy, state.cat.dir);
+     state.cat.walk += dt * 6;
+    } else {
+     state.cat.walk = 0;
+     state.cat.face = p.x >= state.cat.x ? 1 : -1;
+    }
+   }
+  }
+
+  // Bes action timers (think -> idea)
+  if (state.besAct) {
+   if (state.besAct.type === 'think' && state.besAct.stage === 0 && state.time >= state.besAct.until - 1.2) {
+    state.besAct.stage = 1;
+    addBubble('player', 'idea', 1.5);
+   }
+   if (state.time >= state.besAct.until) state.besAct = null;
+  }
+
+  // Bench Visitor Companion Logic
+  if (state.benchVisit) {
+   const v = state.benchVisit;
+   if (v.state === 'waiting') {
+    v.timer -= dt;
+    if (v.timer <= 0) { v.state = 'approaching'; addBubble(v.id, 'note', 1.4); }
+   } else if (v.state === 'approaching') {
+    const dx = v.tx - v.x, dy = v.ty - v.y, d = Math.hypot(dx, dy);
+    if (d < 4) {
+     v.walk = 0; v.face = -1; v.state = 'chatted';
+     save.flags[v.flag] = true; persist();
+     addBubble(v.id, 'heart', 1.5);
+     say(v.lines);
+    } else {
+     const step = Math.min(d, 64 * dt);
+     v.x += (dx / d) * step; v.y += (dy / d) * step;
+     v.face = dx >= 0 ? 1 : -1; v.walk += dt * 5;
+    }
+   } else if (v.state === 'returning') {
+    const dx = v.homeX - v.x, dy = v.homeY - v.y, d = Math.hypot(dx, dy);
+    if (d < 4) { v.walk = 0; state.benchVisit = null; }
+    else {
+     const step = Math.min(d, 58 * dt);
+     v.x += (dx / d) * step; v.y += (dy / d) * step;
+     v.face = dx >= 0 ? 1 : -1; v.walk += dt * 5;
+    }
+   }
+  }
+
+  // Update Wisp & Bubbles
+  if (state.wisp) {
+   state.wisp.t += dt;
+   if (state.wisp.t >= state.wisp.dur) state.wisp = null;
+  }
+  for (let i = state.bubbles.length - 1; i >= 0; i--) {
+   state.bubbles[i].t += dt;
+   if (state.bubbles[i].t >= state.bubbles[i].dur) state.bubbles.splice(i, 1);
+  }
+
+  // Nearest hotspot for bottom-center `E` prompt
+  const nearest = visibleHotspots()
+   .filter(h => dist(h.x, h.y, p.x, p.y) < 58)
+   .sort((a, b) => dist(a.x, a.y, p.x, p.y) - dist(b.x, b.y, p.x, p.y))[0] || null;
+  if (nearest !== state.near) {
+   state.near = nearest;
+   renderHud();
+  } else {
+   updateHoverLabels();
+  }
  }
 
- // ---- Input Handling ----
+ // ---- Hit Testing & Pointer / Keyboard Input ----
  function canvasPos(e) {
   const rect = canvas.getBoundingClientRect();
-  return {
-   x: ((e.clientX - rect.left) / rect.width) * W,
-   y: ((e.clientY - rect.top) / rect.height) * H
-  };
+  return { x: ((e.clientX - rect.left) / rect.width) * W, y: ((e.clientY - rect.top) / rect.height) * H };
  }
+
+ function hitTestExplore(x, y) {
+  if (!save.hold && dist(x, y + 8, state.cat.x, state.cat.y) < 20) return 'bes';
+  const hits = visibleHotspots().filter(hs => {
+   const rx = hs.kind === 'bench' ? 32 : hs.kind === 'trigger' ? 38 : 28;
+   const h = hs.h || 50;
+   return Math.abs(hs.x - x) <= rx && y <= hs.y + 12 && y >= hs.y - h - 12;
+  }).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+  return hits[0] || null;
+ }
+
+ canvas.addEventListener('pointermove', e => {
+  if (state.mode !== 'explore') {
+   if (state.hoveredId) { state.hoveredId = null; canvas.style.cursor = 'default'; }
+   return;
+  }
+  const pos = canvasPos(e);
+  const hit = hitTestExplore(pos.x, pos.y);
+  const id = hit === 'bes' ? 'bes' : (hit ? hit.id : null);
+  if (id !== state.hoveredId) {
+   state.hoveredId = id;
+   canvas.style.cursor = id ? 'pointer' : 'default';
+   updateHoverLabels();
+  }
+ });
+
+ canvas.addEventListener('pointerleave', () => {
+  state.hoveredId = null;
+  canvas.style.cursor = 'default';
+  updateHoverLabels();
+ });
 
  canvas.addEventListener('pointerdown', e => {
   ensureAudio();
   const pos = canvasPos(e);
 
   if (state.mode === 'explore') {
+   const hit = hitTestExplore(pos.x, pos.y);
+   if ((state.sitting || state.floorSit) && !hit) {
+    standUp();
+    toast('你拍拍衣角站了起來。', 1.8);
+    renderHud();
+    return;
+   }
+   if (hit === 'bes') return petBes();
+   if (hit) return walkToAndInteract(hit);
+   standUp();
    const sc = currentScene();
    state.pendingAction = null;
    state.player.tx = clamp(pos.x, sc.walkBounds.minX, sc.walkBounds.maxX);
    state.player.ty = clamp(pos.y, sc.walkBounds.minY, sc.walkBounds.maxY);
-   spawnBurst(state.player.tx, state.player.ty, '#ffe7a6', 4);
+   spawnBurst(state.player.tx, state.player.ty, '#ffe7a6', 5);
    return;
   }
 
   if (state.mode === 'battle' && state.battle && !state.battle.done) {
    const b = state.battle;
-   // Right click -> instant Blink
-   if (e.button === 2) {
-    castBlink(pos.x, pos.y);
-    return;
-   }
-   if (b.selectedSkill === 'blink') {
-    castBlink(pos.x, pos.y);
-    return;
-   }
-   if (b.selectedSkill === 'ray') {
-    castRay(pos.x, pos.y);
-    return;
-   }
-   // Check if clicking an unlit pier lamp -> auto cast 引光術!
+   if (e.button === 2) return castBlink(pos.x, pos.y);
+   if (b.selectedSkill === 'blink') return castBlink(pos.x, pos.y);
+   if (b.selectedSkill === 'ray') return castRay(pos.x, pos.y);
+
+   // Click unlit pier lamp -> auto cast 引光術
    for (const lp of b.lamps) {
-    if (!lp.lit && dist(pos.x, pos.y, lp.x, lp.y - 26) < 34) {
-     castRay(lp.x, lp.y);
-     return;
-    }
+    if (!lp.lit && dist(pos.x, pos.y, lp.x, lp.y - 26) < 34) return castRay(lp.x, lp.y);
    }
-   // Check if clicking an enemy -> cast 星葉微擊!
+   // Click enemy -> 星葉微擊
    for (const en of b.enemies) {
-    if (en.hp > 0 && dist(pos.x, pos.y, en.x, en.y - 22) < en.r + 18) {
-     castLeaf(en.x, en.y - 18);
-     return;
-    }
+    if (en.hp > 0 && dist(pos.x, pos.y, en.x, en.y - 22) < en.r + 18) return castLeaf(en.x, en.y - 18);
    }
-   // Otherwise walk to floor position
+   // Double-click / Double-tap walkable floor -> 星步瞬移! (ported from 04_遊戲!)
+   const now = performance.now();
+   if (now - state.lastFloorTap.t < 330 && dist(pos.x, pos.y, state.lastFloorTap.x, state.lastFloorTap.y) < 55) {
+    state.lastFloorTap.t = 0;
+    return castBlink(pos.x, pos.y);
+   }
+   state.lastFloorTap = { t: now, x: pos.x, y: pos.y };
+
    const sc = currentScene();
    b.tx = clamp(pos.x, sc.walkBounds.minX, sc.walkBounds.maxX);
    b.ty = clamp(pos.y, sc.walkBounds.minY, sc.walkBounds.maxY);
@@ -2293,60 +2611,53 @@
  canvas.addEventListener('contextmenu', e => e.preventDefault());
 
  window.addEventListener('keydown', e => {
+  // Don't hijack typing inside blessing card input
+  if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+   if (e.code === 'Escape') document.activeElement.blur();
+   return;
+  }
   state.keys[e.code] = true;
+
   if (state.mode === 'talk' && (e.code === 'Space' || e.code === 'Enter')) {
    if (!state.talkChoices || state.talkQueue.length > 0) {
-    e.preventDefault();
-    SFX.click();
-    renderNextLine();
+    e.preventDefault(); SFX.click(); renderNextLine();
    }
+   return;
+  }
+  if (state.mode === 'modal' && e.code === 'Escape') {
+   e.preventDefault(); SFX.click();
+   if (state.battle) { closeModal(); battleHudEl.hidden = false; state.mode = 'battle'; }
+   else resumeExplore();
+   return;
+  }
+  if (state.mode === 'explore') {
+   if (e.code === 'KeyM') { e.preventDefault(); castStarlight(); }
+   else if (e.code === 'KeyJ') { e.preventDefault(); SFX.click(); openJournal('codex'); }
+   else if (e.code === 'KeyB') { e.preventDefault(); SFX.click(); openBesWheel(); }
+   else if (e.code === 'KeyE' && state.near && !state.sitting && !state.floorSit) { e.preventDefault(); SFX.click(); runHotspot(state.near); }
+   else if (e.code === 'Escape') { e.preventDefault(); SFX.click(); openMenu(); }
    return;
   }
   if (state.mode === 'battle' && state.battle && !state.battle.done) {
    if (e.code === 'Space') { e.preventDefault(); castLeaf(); }
    else if (e.code === 'Digit1' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') { e.preventDefault(); castBlink(); }
    else if (e.code === 'Digit2' || e.code === 'KeyE') { e.preventDefault(); castRay(); }
-   else if (e.code === 'Escape') { openMenu(); }
-  } else if (state.mode === 'explore' && e.code === 'Escape') {
-   openMenu();
+   else if (e.code === 'Escape') { e.preventDefault(); openMenu(); }
   }
  });
 
- window.addEventListener('keyup', e => {
-  state.keys[e.code] = false;
- });
+ window.addEventListener('keyup', e => { state.keys[e.code] = false; });
 
- // Top HUD buttons
- $('codexBtn').onclick = () => { ensureAudio(); SFX.click(); openCodex(); };
- $('menuBtn').onclick = () => { ensureAudio(); SFX.click(); openMenu(); };
+ // Battle HUD Controls
  $('battlePause').onclick = () => { ensureAudio(); SFX.click(); openMenu(); };
- $('muteBtn').onclick = () => {
-  muted = !muted;
-  if (!muted) ensureAudio();
-  refreshHud();
- };
-
- // Combat Skill Bar Buttons
- $('sk_leaf').onclick = () => {
-  ensureAudio();
-  if (!state.battle) return;
-  state.battle.selectedSkill = 'leaf';
-  castLeaf();
- };
+ $('sk_leaf').onclick = () => { ensureAudio(); if (state.battle) { state.battle.selectedSkill = 'leaf'; castLeaf(); } };
  $('sk_blink').onclick = () => {
   ensureAudio();
   if (!state.battle) return;
   if (state.battle.selectedSkill === 'blink') castBlink();
-  else {
-   state.battle.selectedSkill = 'blink';
-   setBattleBanner('點一下地面落點即可瞬移，或再按一次閃避！', 2.2);
-  }
+  else { state.battle.selectedSkill = 'blink'; setBattleBanner('點一下地面落點即可瞬移，或直接雙擊地面瞬移！', 2.2); }
  };
- $('sk_ray').onclick = () => {
-  ensureAudio();
-  if (!state.battle) return;
-  castRay();
- };
+ $('sk_ray').onclick = () => { ensureAudio(); if (state.battle) castRay(); };
 
  // ---- Main Loop ----
  let lastTs = performance.now();
@@ -2356,10 +2667,8 @@
   state.time += dt;
   tickBgm(dt);
 
-  if (state.toastUntil && state.time > state.toastUntil) {
-   toastEl.style.opacity = '0';
-   state.toastUntil = 0;
-  }
+  if (state.toastUntil && state.time > state.toastUntil) { toastEl.style.opacity = '0'; state.toastUntil = 0; }
+  if (state.receiptUntil && state.time > state.receiptUntil) { receiptEl.hidden = true; state.receiptUntil = 0; }
   state.screenShake = Math.max(0, state.screenShake - dt);
   state.flashAlpha = Math.max(0, state.flashAlpha - dt * 1.4);
 
@@ -2377,23 +2686,18 @@
   else drawExploreEntities();
   drawSnowAndParticles(dt);
 
-  // Subtle pixel vignette
-  ctx.fillStyle = 'rgba(5,9,22,0.18)';
-  ctx.fillRect(0, 0, W, 6);
-  ctx.fillRect(0, H - 6, W, 6);
+  box(0, 0, W, 6, 'rgba(5,9,22,0.18)');
+  box(0, H - 6, W, 6, 'rgba(5,9,22,0.18)');
 
   if (state.flashAlpha > 0) {
-   ctx.fillStyle = state.flashCol;
-   ctx.globalAlpha = state.flashAlpha;
-   ctx.fillRect(0, 0, W, H);
-   ctx.globalAlpha = 1;
+   ctx.fillStyle = state.flashCol; ctx.globalAlpha = state.flashAlpha;
+   ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   }
   ctx.restore();
 
   requestAnimationFrame(frame);
  }
 
- // Boot
  showTitle();
  requestAnimationFrame(frame);
 })();
